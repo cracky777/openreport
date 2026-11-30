@@ -57,10 +57,10 @@ function instanceScope(user) {
 }
 
 /**
- * @param {{stored: object, denied: boolean}} [scope] where the rules are read; the instance when omitted
+ * @param {{stored: object, denied: boolean, source?: string}} [scope] where the rules are read; the instance when omitted
  * @returns {{
  *   config: object|null,                        what the chat route hands the provider layer; null = no assistant
- *   source: 'instance'|'personal'|null,
+ *   source: 'instance'|'personal'|string|null,  string = the scope's own name for its provider
  *   reason: 'off'|'denied'|'setup'|null,        why there is none; 'setup' = the user may bring their own
  *   openMetadata?: {url, token, service}|null,  the data catalog the assistant may read, when switched on
  * }}
@@ -72,7 +72,9 @@ function resolveForUser(user, scope = instanceScope(user)) {
   // The data catalog is the scope's, whoever's provider answers: a personal
   // provider decides where the prompt goes, never what the assistant may read.
   const openMetadata = effectiveOpenMetadata(scope.stored);
-  if (instance.enabled) return { config: instance, source: 'instance', reason: null, openMetadata };
+  // `scope.source` names a scope's provider more precisely (the cloud: the
+  // organization's own, or the AI included in its plan), counted apart by the meter.
+  if (instance.enabled) return { config: instance, source: scope.source || 'instance', reason: null, openMetadata };
 
   const personal = storedPersonal(user.id);
   const { apiKey, keyError } = clearAiKey(personal);

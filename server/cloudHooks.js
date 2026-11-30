@@ -127,6 +127,12 @@ const cloudHooks = {
   //   set up by that organization's admins — also where a plan check belongs.
   // Set, the instance-wide AI settings of the admin console are switched off.
   resolveAiScope: null,
+  // aiAllowance(req, { source, assistant }) → null | string — may this request
+  // to an assistant run (routes/ai.js `answer`)? A string refuses it (402) and is
+  // shown to the user. `source` = whose provider answers (resolveForUser),
+  // `assistant` = which conversation (the ai_usage name: talk, studio, report…).
+  //   OSS: unset, no limit. Cloud: the AI credits of the organization's plan.
+  aiAllowance: null,
 };
 
 module.exports = cloudHooks;

@@ -85,4 +85,24 @@ describe('an edition that sets the assistant up elsewhere than the instance', ()
     }
     expect(db.prepare('SELECT ai_denied FROM users WHERE id = ?').get(alice).ai_denied).toBe(0);
   });
+
+  // The cloud's plan credits: asked before the provider is, with whose provider
+  // answers (the scope names it) and which conversation; its refusal is shown.
+  test('an allowance refused: 402 with its words, nothing sent to the provider', async () => {
+    scope.source = 'included';
+    const asked = [];
+    cloudHooks.aiAllowance = (req, info) => { asked.push(info); return 'Your organization has used its AI credits this month.'; };
+    try {
+      const res = await chat(alice);
+      expect(res.status).toBe(402);
+      expect(res.body.error).toMatch(/AI credits/);
+      expect(asked).toEqual([{ source: 'included', assistant: 'editor' }]);
+      expect(providers.chat).not.toHaveBeenCalled();
+      cloudHooks.aiAllowance = () => null;
+      providers.chat.mockResolvedValueOnce(say('ok'));
+      expect((await chat(alice)).status).toBe(200);
+    } finally {
+      cloudHooks.aiAllowance = null;
+    }
+  });
 });

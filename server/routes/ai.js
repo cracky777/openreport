@@ -284,6 +284,9 @@ function refuseWithoutConfig(res, reason) {
 // counted on one ai_usage row (assistant = which conversation asked).
 function answer(req, res, { assistant, modelId = null, reportId = null, images = 0 }, run) {
   const { config, source } = resolveAccess(req);
+  // The cloud's plan credits (cloudHooks.aiAllowance): checked before anything is spent.
+  const refused = typeof cloudHooks.aiAllowance === 'function' ? cloudHooks.aiAllowance(req, { source, assistant }) : null;
+  if (refused) return res.status(402).json({ error: refused });
   const ctx = { assistant, config, source, userId: req.user.id, organizationId: req.organizationId || null, modelId, reportId, images };
   return meter.measure(ctx, run).then((result) => res.json(result)).catch((err) => {
     if (err instanceof aiProviders.AiProviderError) return res.status(502).json({ error: err.message });
@@ -321,7 +324,10 @@ router.post('/reports/:reportId/chat', requireAuth, chatLimiter, async (req, res
   const report = { id: row.id, title: row.title, model_id: row.model_id, settings: safeJSON(row.settings, {}) };
   const effective = buildEffectiveModel(parseModel(modelRow), report.settings);
 
-  const assistant = images.length && req.body.review === true ? 'review' : req.body.studio === true ? 'studio' : 'editor';
+  // 'report': a whole report asked for, the heaviest request (pages composed at once).
+  const assistant = images.length && req.body.review === true ? 'review'
+    : req.body.studio === true && req.body.intent === 'report' ? 'report'
+      : req.body.studio === true ? 'studio' : 'editor';
   return answer(req, res, { assistant, modelId: modelRow.id, reportId: row.id, images: images.length }, () => runChat({
     config,
     user: req.user,
@@ -390,7 +396,7 @@ router.post('/models/:modelId/chat', requireAuth, chatLimiter, async (req, res) 
 
   // `id: null` is what keeps a reportId out of the cache read (cachedQuery).
   const scope = { id: null, title: null, model_id: modelRow.id, settings: {} };
-  return answer(req, res, { assistant: req.body.talk === true ? 'talk' : 'ask', modelId: modelRow.id }, () => runChat({
+  return answer(req, res, { assistant: req.body.intent === 'report' ? 'report' : req.body.talk === true ? 'talk' : 'ask', modelId: modelRow.id }, () => runChat({
     config,
     user: req.user,
     orgId: req.organizationId || null,
