@@ -28,6 +28,7 @@ const { libraryOf } = require('../utils/ai/visualLibrary');
 const aiAccess = require('../utils/ai/access');
 const baseMaps = require('../utils/geo/baseMaps');
 const aiProviders = require('../utils/ai/providers');
+const meter = require('../utils/ai/meter');
 const aiTools = require('../utils/ai/tools');
 const { buildEffectiveModel } = require('../utils/ai/effectiveModel');
 const { runChat } = require('../utils/ai/agent');
@@ -279,8 +280,12 @@ function refuseWithoutConfig(res, reason) {
   return res.status(reason === 'denied' ? 403 : 409).json({ error: why });
 }
 
-function answer(res, turn) {
-  return turn.then((result) => res.json(result)).catch((err) => {
+// `run` is started here, under the meter: every provider call it makes is
+// counted on one ai_usage row (assistant = which conversation asked).
+function answer(req, res, { assistant, modelId = null, reportId = null, images = 0 }, run) {
+  const { config, source } = resolveAccess(req);
+  const ctx = { assistant, config, source, userId: req.user.id, organizationId: req.organizationId || null, modelId, reportId, images };
+  return meter.measure(ctx, run).then((result) => res.json(result)).catch((err) => {
     if (err instanceof aiProviders.AiProviderError) return res.status(502).json({ error: err.message });
     console.error('[ai chat]', err);
     return res.status(500).json({ error: 'The assistant failed to answer' });
@@ -316,7 +321,8 @@ router.post('/reports/:reportId/chat', requireAuth, chatLimiter, async (req, res
   const report = { id: row.id, title: row.title, model_id: row.model_id, settings: safeJSON(row.settings, {}) };
   const effective = buildEffectiveModel(parseModel(modelRow), report.settings);
 
-  return answer(res, runChat({
+  const assistant = images.length && req.body.review === true ? 'review' : req.body.studio === true ? 'studio' : 'editor';
+  return answer(req, res, { assistant, modelId: modelRow.id, reportId: row.id, images: images.length }, () => runChat({
     config,
     user: req.user,
     orgId: req.organizationId || null,
@@ -384,7 +390,7 @@ router.post('/models/:modelId/chat', requireAuth, chatLimiter, async (req, res) 
 
   // `id: null` is what keeps a reportId out of the cache read (cachedQuery).
   const scope = { id: null, title: null, model_id: modelRow.id, settings: {} };
-  return answer(res, runChat({
+  return answer(req, res, { assistant: req.body.talk === true ? 'talk' : 'ask', modelId: modelRow.id }, () => runChat({
     config,
     user: req.user,
     orgId: req.organizationId || null,
@@ -489,7 +495,7 @@ router.post('/models/:modelId/model-chat', requireAuth, chatLimiter, async (req,
   // what belongs to a report is handed to its assistant instead of the editor.
   const saved = parseModel(modelRow);
   const catalogScope = openMetadata ? { om: openMetadata, modelId: modelRow.id, fields: [...(saved.dimensions || []), ...(saved.measures || [])] } : null;
-  return answer(res, runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope }));
+  return answer(req, res, { assistant: 'model', modelId: modelRow.id }, () => runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope }));
 });
 
 // Help with the tool itself, for anyone who has the assistant — a viewer, or a
@@ -502,7 +508,7 @@ router.post('/help/chat', requireAuth, chatLimiter, async (req, res) => {
   const messages = cleanMessages(req.body && req.body.messages);
   if (!messages) return res.status(400).json({ error: 'Invalid conversation' });
 
-  return answer(res, runHelpChat({ config, role: req.user.role, messages }));
+  return answer(req, res, { assistant: 'help' }, () => runHelpChat({ config, role: req.user.role, messages }));
 });
 
 // 👍 / 👎 on an answer. Same gate as the conversation it rates: the model named

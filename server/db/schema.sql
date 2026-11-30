@@ -290,6 +290,32 @@ CREATE INDEX IF NOT EXISTS idx_usage_kind_ts ON usage_events(kind, ts);
 CREATE INDEX IF NOT EXISTS idx_usage_report ON usage_events(report_id);
 CREATE INDEX IF NOT EXISTS idx_usage_model ON usage_events(model_id);
 
+-- What each request to an assistant cost (utils/ai/meter.js): its provider calls
+-- added up. Kept 400 days — a month of credits must outlive the next bill.
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  user_id TEXT,
+  organization_id TEXT,
+  model_id TEXT,
+  report_id TEXT,
+  assistant TEXT NOT NULL,
+  source TEXT,
+  provider TEXT,
+  model TEXT,
+  calls INTEGER NOT NULL,
+  input_tokens INTEGER NOT NULL,
+  output_tokens INTEGER NOT NULL,
+  cache_read_tokens INTEGER NOT NULL,
+  cache_write_tokens INTEGER NOT NULL,
+  images INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL,
+  duration_ms INTEGER,
+  ok INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_ts ON ai_usage(ts);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_org_ts ON ai_usage(organization_id, ts);
+
 -- A report shared, read-only, into a workspace other than its own: the
 -- members there open it (and so read its data); editing stays at home.
 CREATE TABLE IF NOT EXISTS workspace_reports (

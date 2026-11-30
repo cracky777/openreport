@@ -13,6 +13,7 @@ const { blockListEnforced, hostIsBlocked, hostResolvesInternally } = require('..
 
 const claudeSubscription = require('./claudeSubscription');
 const { AiProviderError } = require('./error');
+const meter = require('../meter');
 
 const ADAPTERS = { 'openai-compat': openaiCompat, anthropic };
 const TIMEOUT_MS = 60_000;
@@ -93,11 +94,14 @@ async function chatOnce({ config, system, messages, tools }, deps) {
     throw err;
   }
   if (raw.length > MAX_RESPONSE_BYTES) throw new AiProviderError(502, 'The AI provider answer was too large');
+  let parsed;
   try {
-    return adapter.parseResponse(JSON.parse(raw));
+    parsed = adapter.parseResponse(JSON.parse(raw));
   } catch {
     throw new AiProviderError(502, 'The AI provider returned an unreadable answer');
   }
+  meter.add(parsed.usage);
+  return parsed;
 }
 
 // Four attempts in all: at the failure rate measured below, an author sees the

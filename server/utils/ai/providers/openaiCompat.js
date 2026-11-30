@@ -64,9 +64,19 @@ function parseResponse(json) {
   return {
     text: typeof msg.content === 'string' ? msg.content : '',
     toolCalls,
-    usage: json.usage
-      ? { inputTokens: json.usage.prompt_tokens || 0, outputTokens: json.usage.completion_tokens || 0 }
-      : null,
+    usage: json.usage ? usageOf(json.usage) : null,
+  };
+}
+
+// prompt_tokens COUNTS the cached ones (Anthropic's input_tokens leaves them
+// out): split here so both providers read the same, cached tokens priced apart.
+function usageOf(u) {
+  const cached = (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) || 0;
+  return {
+    inputTokens: Math.max(0, (u.prompt_tokens || 0) - cached),
+    outputTokens: u.completion_tokens || 0,
+    cacheReadTokens: cached,
+    cacheWriteTokens: 0,
   };
 }
 

@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const { z } = require('zod');
 const { AiProviderError } = require('./error');
+const meter = require('../meter');
 
 const PROVIDER = 'claude-subscription';
 const SERVER = 'openreport';
@@ -207,6 +208,14 @@ async function runTurnNow({ config, system, messages, tools, maxSteps, execute }
     clearTimeout(timer);
   }
   if (!outcome) throw new AiProviderError(502, 'Claude returned no answer');
+  const u = outcome.usage || {};
+  meter.add({
+    inputTokens: u.input_tokens,
+    outputTokens: u.output_tokens,
+    cacheReadTokens: u.cache_read_input_tokens,
+    cacheWriteTokens: u.cache_creation_input_tokens,
+    costUsd: outcome.total_cost_usd,
+  });
   if (outcome.subtype === 'error_max_turns') return { ended: ended ? 'tool' : 'limit', text: words };
   if (outcome.subtype !== 'success' || outcome.is_error) throw new AiProviderError(502, reasonOf(outcome));
   settle();

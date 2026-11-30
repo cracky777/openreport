@@ -27,7 +27,7 @@ describe('openai-compat adapter', () => {
     expect(out).toEqual({
       text: 'hi',
       toolCalls: [{ id: 'c1', name: 'ping', args: { ok: true }, argsError: null }],
-      usage: { inputTokens: 3, outputTokens: 4 },
+      usage: { inputTokens: 3, outputTokens: 4, cacheReadTokens: 0, cacheWriteTokens: 0 },
     });
   });
 
