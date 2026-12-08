@@ -1,6 +1,6 @@
 # Contributing to Open Report
 
-Thank you for your interest in contributing to Open Report. This document provides guidelines for contributing to the project.
+Thank you for your interest in contributing to Open Report! This document provides guidelines for contributing to the project.
 
 ## Getting Started
 
