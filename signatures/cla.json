@@ -1,3 +1,12 @@
 {
-   "signedContributors": []
+  "signedContributors": [
+    {
+      "name": "DataKhi",
+      "id": 73819805,
+      "comment_id": 7521749906,
+      "created_at": "2026-12-08T15:26:47Z",
+      "repoId": 1229015518,
+      "pullRequestNo": 3
+    }
+  ]
 }
