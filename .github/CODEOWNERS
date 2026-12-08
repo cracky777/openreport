@@ -1,0 +1,28 @@
+# Every change needs a maintainer's review. The paths below are listed on their
+# own because a mistake there leaks data between tenants or opens an injection:
+# when more maintainers join, these stay with the people who know them.
+*                                       @cracky777
+
+# SQL assembly (injection surface)
+/server/routes/models.js                @cracky777
+/server/utils/sqlBuilder/               @cracky777
+/server/utils/sqlDialect.js             @cracky777
+/server/utils/dbConnector.js            @cracky777
+
+# Isolation and rights
+/server/utils/rls.js                    @cracky777
+/server/utils/workspaceAccess.js        @cracky777
+/server/middleware/auth.js              @cracky777
+/server/utils/internalToken.js          @cracky777
+/server/utils/ssrfGuard.js              @cracky777
+/server/utils/demoMode.js               @cracky777
+
+# AI assistant (cache-only reads, request whitelist, generated visuals sandbox)
+/server/utils/ai/                       @cracky777
+/server/routes/ai.js                    @cracky777
+/client/src/utils/customVisualSandbox.js @cracky777
+
+# CI, release and this file
+/.github/                               @cracky777
+/Dockerfile                             @cracky777
+/docker-compose.yml                     @cracky777

@@ -1,0 +1,37 @@
+name: CLA
+
+# pull_request_target runs with write access on pull requests from forks, which
+# is what lets the bot comment and record a signature. It is safe only because
+# this job never checks out or runs the contributor's code: keep it that way.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+        (github.event.comment.body == 'recheck' ||
+         github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+    steps:
+      - uses: contributor-assistant/github-action@v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-document: https://github.com/cracky777/openreport/blob/master/CLA.md
+          # Signatures live on their own branch: master is protected and the
+          # bot must be able to write to it.
+          branch: cla-signatures
+          path-to-signatures: signatures/cla.json
+          allowlist: cracky777,dependabot[bot],github-actions[bot]
+          lock-pullrequest-aftermerge: false

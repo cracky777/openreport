@@ -53,9 +53,19 @@ a broken change.
 
 ### Commit Messages
 
-- Use clear, concise commit messages
-- Start with a verb: `Add`, `Fix`, `Update`, `Remove`
-- Reference issues when applicable: `Fix #42: resolve cross-filter on dates`
+Commit messages, like the code and the documentation, are in English and follow
+[Conventional Commits](https://www.conventionalcommits.org/):
+`type(scope): what changes`, in the imperative.
+
+- Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `chore`
+- Scope: the area touched — `viewer`, `editor`, `query`, `rollup`, `ai`, `import`…
+- Reference issues in the body: `Closes #42`
+
+```
+fix(viewer): keep the selected page when a filter changes
+
+Closes #42
+```
 
 ### Pull Requests
 
@@ -63,6 +73,17 @@ a broken change.
 2. Keep PRs focused on a single feature or fix
 3. Update documentation if needed
 4. Describe what your PR does and why
+
+Pull requests go to `master`, which only changes through a reviewed pull
+request whose checks pass. The CI of a first-time contributor waits for a
+maintainer to approve the run: that is GitHub's protection against untrusted
+workflows, not a judgement on your change.
+
+Some paths get a closer review because a mistake there leaks data between
+tenants or opens an injection: SQL assembly, row-level security, workspace
+rights, authentication and the AI assistant. [CODEOWNERS](.github/CODEOWNERS)
+lists them. Changes there are welcome, but open an issue first so the approach
+can be agreed before you write it.
 
 ## Reporting Bugs
 
@@ -87,7 +108,10 @@ with the *Feature request* form if you are. Describe:
 
 ## Contributor License Agreement
 
-By opening a pull request you agree to two things.
+Before your first pull request can be merged, you sign the
+[Contributor License Agreement](CLA.md). A bot asks for it on the pull request:
+you reply with the sentence it gives you, once, and it covers all your later
+contributions. The agreement says two things.
 
 **First**, your contribution is published under the [GNU AGPL-3.0](LICENSE), like
 the rest of the project. Everyone who receives Open Report receives your work

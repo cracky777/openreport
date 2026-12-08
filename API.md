@@ -474,3 +474,66 @@ Report; it is what Open Report calls, and what leaves for the AI provider.
 `/api/v1` is a frozen contract: fields get added, never removed or renamed.
 Anything breaking goes to `/api/v2`. The rest of `/api` follows the UI and can
 change at any time — don't build against it.
+
+## The browser API (`/api`), for contributors
+
+This section is for people working on Open Report itself, not for
+integrations. The routers in `server/routes/` are the reference; what follows
+are the rules they all share, so a new route fits in. For who may do what, see
+[docs/AUTHORIZATION.md](docs/AUTHORIZATION.md).
+
+### Conventions
+
+- **Authentication** is a session cookie (passport-local + express-session,
+  7 days). No router is protected as a whole when it is mounted: each route
+  picks its guard (`requireAuth`, `authFor('read' | 'write')`, `requireAdmin`).
+  That keeps the few anonymous routes explicit, but it also means a new route
+  without a guard is public. Missing session: `401 { "error": "Authentication required" }`;
+  `requireAdmin` answers `403` to a signed-in non-admin.
+- **Errors** are JSON `{ "error": "message" }` with the matching status. An
+  unknown path under `/api` is `404 { "error": "Not found" }`, never the SPA.
+- **JSON bodies** are capped at **10 MB** (`express.json`).
+- **Names are unique**, case-insensitive: creating or renaming into a taken name
+  is a `409 { error }`. Datasources, models and workspaces are unique per user
+  (per organization in the cloud edition); report titles per workspace, except
+  the default `Untitled Report`.
+- **Uploads**: data files (`POST /api/upload`) up to **500 MB**, images
+  (`POST /api/images`) up to **10 MB**, served back under `/uploads/images/…`.
+  CSV parsing options sent with a file are whitelisted tokens, never
+  interpolated into DuckDB's SQL; an unknown token falls back to auto-detection.
+
+### Routes that answer without a session
+
+These do their access check inside the handler instead of `requireAuth`, so a
+public report or an embed works for an anonymous visitor. Keep the list short
+and every check inside them explicit.
+
+| Method | Path | Check |
+|---|---|---|
+| `GET` | `/api/reports/:id` | `canAccessReport`: public, embed token, or a role. `widget.data` is removed for non-owners, so the client queries each widget again under RLS. |
+| `GET` | `/api/models/:id` | `canReadModel`: the Viewer needs the model's fields to build its queries. RLS rules are stripped for anyone who does not manage the model. |
+| `POST` | `/api/models/:id/query` | `canAccessModel`; RLS applied; a report's own free-SQL measures and dimensions removed for anyone who cannot write the model. |
+| `POST` | `/api/models/cancel-query` | By `queryId`. An anonymous query can be cancelled by anyone; a signed-in user's only by that user. |
+| `POST` | `/api/auth/register`, `/login`, `/logout`, `/forgot-password`, `/reset-password` | Rate-limited per IP: register 5 / hour, login 10 / 15 min, password reset 5 / 15 min. The first account registered becomes the global `admin`. |
+| `GET` | `/api/auth/password-reset`, `/first-account`, `/oidc/config`, `/oidc/login`, `/oidc/callback` | What the sign-in page needs before a session exists. |
+| `GET` | `/api/health` | `{ status: "ok", version }`. |
+| `GET` | `/uploads/images/*` | Uploaded images (cached 7 days). |
+
+Outside `/api`, every other path serves the React client (SPA fallback).
+`/api/v1` is the token API above; it never reads a session.
+
+### Where each prefix lives
+
+| Prefix | Router |
+|---|---|
+| `/api/auth` | `auth.js` |
+| `/api/reports` | `reports.js`, then `bookmarks.js` |
+| `/api/models` | `models.js` (the SQL compiler and the `/query` handler) |
+| `/api/datasources` | `datasources.js` |
+| `/api/workspaces` | `customVisuals.js` (mounted first, for `/:wsId/visuals`), then `workspaces.js` |
+| `/api/admin` | `admin.js` |
+| `/api/ai` | `ai.js` |
+| `/api/cache-schedules`, `/api/rollups` | `cacheSchedules.js`, `rollups.js` |
+| `/api/upload`, `/api/images`, `/api/import` | `fileUpload.js`, `imageUpload.js`, `pbitImport.js` |
+| `/api/alerts`, `/api/help`, `/api/geo`, `/api/support`, `/api/api-tokens` | the router of the same name (`apiTokens.js` for tokens) |
+| `/api/v1` | `v1.js` |

@@ -27,5 +27,6 @@ when the fix is removed — a test that passes either way proves nothing.
 - [ ] `cd server && npm test`
 - [ ] `cd client && npm test`
 - [ ] `cd client && npm run lint`
+- [ ] `cd server && npm run lint` (CI fails on an unused import)
 - [ ] `npm run test:e2e` (only if you touched the editor, the canvas or the query path)
 - [ ] The PR does one thing. If it does two, it is easier to review as two.
