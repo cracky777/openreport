@@ -45,5 +45,15 @@ for (const entry of WATCHED) {
   });
 }
 
+// Whoever runs the dev server is changing the code: the one place to say that
+// changes are welcome upstream. Never in production, never sent anywhere.
+console.log([
+  '',
+  '  Changing Open Report? Improvements are welcome upstream:',
+  '  https://github.com/cracky777/openreport/blob/master/CONTRIBUTING.md',
+  '  (If you run a modified version as a network service, the AGPL asks you to share your changes.)',
+  '',
+].join('\n'));
+
 start();
 process.on('SIGINT', () => { child?.kill('SIGINT'); process.exit(0); });
