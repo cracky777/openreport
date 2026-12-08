@@ -4,6 +4,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 
 const _hs0 = { marginBottom: 4 };
+const updatesRow = { display: 'flex', alignItems: 'flex-start', gap: 8, margin: '-4px 0 14px', fontSize: 12, lineHeight: 1.45, color: 'var(--text-muted)', textAlign: 'left', cursor: 'pointer' };
+const updatesBox = { marginTop: 2, accentColor: 'var(--accent-primary)' };
 const _hs1 = { height: 36 };
 const _hs2 = { color: 'var(--text-primary)', marginBottom: 8, fontSize: 16, fontWeight: 600 };
 const _hs3 = { color: 'var(--text-muted)', marginBottom: 20, fontSize: 14, lineHeight: 1.5 };
@@ -26,6 +28,10 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  // Only the instance's first account (its admin) is offered security alerts and
+  // release news; the box starts unticked — nothing leaves without that tick.
+  const [firstAccount, setFirstAccount] = useState(false);
+  const [updates, setUpdates] = useState(false);
   // Seed from ?sso_error=<message> (the OIDC callback bounces failures back
   // here) — read at init so the effect below never has to setState.
   const [error, setError] = useState(() => {
@@ -47,6 +53,9 @@ export default function Login() {
     api.get('/auth/oidc/config')
       .then((res) => setSso(res.data))
       .catch(() => { /* endpoint missing on older servers — no button */ });
+    api.get('/auth/first-account')
+      .then((res) => setFirstAccount(!!res.data?.firstAccount))
+      .catch(() => { /* older server or locked demo: no offer */ });
     // Drop a consumed ?sso_error from the URL so a reload doesn't re-show it.
     if (window.location.search.includes('sso_error')) {
       window.history.replaceState(null, '', window.location.pathname);
@@ -58,7 +67,7 @@ export default function Login() {
     setError('');
     try {
       if (isRegister) {
-        const result = await register(email, password, displayName);
+        const result = await register(email, password, displayName, firstAccount && updates);
         if (result && result.verificationRequired) {
           setPendingEmail(email);
         }
@@ -242,6 +251,12 @@ export default function Login() {
             autoComplete={isRegister ? 'new-password' : 'current-password'}
             style={inputStyle}
           />
+          {isRegister && firstAccount && (
+            <label style={updatesRow}>
+              <input type="checkbox" checked={updates} onChange={(e) => setUpdates(e.target.checked)} style={updatesBox} />
+              <span>Email me about security fixes and new releases of Open Report (a few emails a year, optional).</span>
+            </label>
+          )}
           {!isRegister && (
             <div style={forgotRowStyle}>
               <button type="button" className="btn-hover btn-hover-accent" onClick={openForgot} style={_hs7}>

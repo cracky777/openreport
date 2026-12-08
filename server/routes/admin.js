@@ -471,6 +471,24 @@ router.put('/telemetry', requireAdmin, async (req, res) => {
   res.json(telemetry.status());
 });
 
+// Security alerts and release news: an email the admin chose to give, sent apart
+// from the anonymous ping (utils/telemetry.js says what goes where).
+router.put('/telemetry/contact', requireAdmin, async (req, res) => {
+  if (telemetry.forcedOff() === 'hosted') return res.status(409).json({ error: 'Not available on this edition' });
+  if (!telemetry.validEmail(req.body?.email)) return res.status(400).json({ error: 'Enter a valid email address' });
+  if (!(await telemetry.subscribe(req.body.email))) {
+    return res.status(502).json({ error: 'Could not reach openreport.io. Check that this server can access the internet, then try again.' });
+  }
+  res.json(telemetry.status());
+});
+
+router.delete('/telemetry/contact', requireAdmin, async (req, res) => {
+  if (!(await telemetry.unsubscribe())) {
+    return res.status(502).json({ error: 'Could not reach openreport.io to remove your email. Try again later.' });
+  }
+  res.json(telemetry.status());
+});
+
 // Où partent les signalements de bug de cette installation. Vide = le bouton
 // dit à l'utilisateur qu'aucune adresse n'est configurée, plutôt que d'ouvrir
 // un mailto sans destinataire.

@@ -89,3 +89,85 @@ describe('telemetry collector', () => {
     expect((await request(app).post('/api/telemetry/ping').send(body)).status).toBe(400);
   });
 });
+
+// Security alerts and release news: an email the admin chose to give, sent apart
+// from the ping and never inside it.
+describe('admin contact for security alerts', () => {
+  afterEach(() => setSetting('telemetry_contact', null));
+
+  test('sends the email with the instance id to /contact, never in the ping', async () => {
+    const fetchImpl = okFetch({ ok: true });
+    expect(await telemetry.subscribe(' Admin@Acme.io ', { fetchImpl })).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toMatch(/\/api\/telemetry\/contact$/);
+    expect(JSON.parse(init.body)).toEqual({ instanceId: telemetry.payload().instanceId, email: 'admin@acme.io', subscribe: true });
+    expect(telemetry.status().contact).toBe('admin@acme.io');
+    expect(JSON.stringify(telemetry.payload())).not.toMatch(/acme/);
+  });
+
+  test('keeps nothing when openreport.io did not get it', async () => {
+    expect(await telemetry.subscribe('admin@acme.io', { fetchImpl: async () => { throw new Error('offline'); } })).toBe(false);
+    expect(telemetry.status().contact).toBeNull();
+  });
+
+  test('refuses a malformed email and our hosted editions', async () => {
+    const fetchImpl = okFetch({});
+    expect(await telemetry.subscribe('not an email', { fetchImpl })).toBe(false);
+    process.env.OPENREPORT_CLOUD = '1';
+    expect(await telemetry.subscribe('admin@acme.io', { fetchImpl })).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test('unsubscribing tells openreport.io and forgets the email', async () => {
+    await telemetry.subscribe('admin@acme.io', { fetchImpl: okFetch({}) });
+    const fetchImpl = okFetch({});
+    expect(await telemetry.unsubscribe({ fetchImpl })).toBe(true);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ email: 'admin@acme.io', subscribe: false });
+    expect(telemetry.status().contact).toBeNull();
+  });
+});
+
+describe('contact collector', () => {
+  const { createRouter, validContact } = require('../routes/telemetry');
+  const app = express();
+  app.use(express.json());
+  app.use('/api/telemetry', createRouter({ fetchImpl: okFetch({ tag_name: 'v0.7.0' }) }));
+  const id = '1c8b5d2f-3e4a-4b6c-9d0e-1f2a3b4c5d6e';
+  const rows = () => db.prepare('SELECT * FROM telemetry_contacts WHERE instance_id = ?').all(id);
+
+  test('keeps one email per instance, deletes it only with the matching instance', async () => {
+    await request(app).post('/api/telemetry/contact').send({ instanceId: id, email: 'a@acme.io', subscribe: true });
+    await request(app).post('/api/telemetry/contact').send({ instanceId: id, email: 'b@acme.io', subscribe: true });
+    expect(rows()).toEqual([expect.objectContaining({ email: 'b@acme.io' })]);
+    expect(Object.keys(rows()[0]).join(' ')).not.toMatch(/ip|addr|host/i);
+    await request(app).post('/api/telemetry/contact').send({ instanceId: '0b7a4c1e-2f3d-4e5a-8b9c-0d1e2f3a4b5c', email: 'b@acme.io', subscribe: false });
+    expect(rows()).toHaveLength(1);
+    await request(app).post('/api/telemetry/contact').send({ instanceId: id, email: 'b@acme.io', subscribe: false });
+    expect(rows()).toHaveLength(0);
+  });
+
+  test.each([
+    ['an extra field', { instanceId: id, email: 'a@acme.io', subscribe: true, name: 'Bob' }],
+    ['a made-up id', { instanceId: 'me', email: 'a@acme.io', subscribe: true }],
+    ['no email', { instanceId: id, email: 'acme', subscribe: true }],
+  ])('refuses %s', async (_, body) => {
+    expect(validContact(body)).toBeNull();
+    expect((await request(app).post('/api/telemetry/contact').send(body)).status).toBe(400);
+  });
+});
+
+describe('first account', () => {
+  const { buildApp } = require('./helpers/testApp');
+  const app = buildApp();
+
+  test('only the first account is offered the alerts, and only a ticked box subscribes', async () => {
+    const subscribe = jest.spyOn(telemetry, 'subscribe').mockResolvedValue(true);
+    expect((await request(app).get('/api/auth/first-account')).body).toEqual({ firstAccount: true });
+    await request(app).post('/api/auth/register').send({ email: 'first@acme.io', password: 'a long enough password', updates: true });
+    expect(subscribe).toHaveBeenCalledWith('first@acme.io');
+    expect((await request(app).get('/api/auth/first-account')).body).toEqual({ firstAccount: false });
+    await request(app).post('/api/auth/register').send({ email: 'second@acme.io', password: 'a long enough password', updates: true });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    subscribe.mockRestore();
+  });
+});

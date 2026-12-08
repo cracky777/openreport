@@ -8,6 +8,7 @@ const authHooks = require('../hooks/auth');
 const { loginWithFreshSession, destroySessionsForUser } = require('../utils/sessionRegistry');
 const mailer = require('../utils/mailer');
 const passwordReset = require('../utils/passwordReset');
+const telemetry = require('../utils/telemetry');
 
 const router = express.Router();
 
@@ -85,6 +86,12 @@ router.post('/register', registerLimiter, async (req, res) => {
   );
 
   const user = { id, email, display_name: name, role };
+
+  // The first admin may tick "email me security alerts and new releases" on this
+  // form. Sent in the background: a server without internet still signs up.
+  if (userCount.c === 0 && req.body.updates === true) {
+    telemetry.subscribe(email).catch(() => { /* never block the first sign-up */ });
+  }
 
   // Post-register hooks (cloud edition uses these to provision a personal
   // organization, send a verification email, and consume pending invitations).
@@ -319,6 +326,15 @@ router.get('/users/search', requireAuth, userSearchLimiter, (req, res) => {
 const oidc = require('../utils/oidc');
 
 // Public: the login page probes this to decide whether to show the SSO button.
+// Public: whether the next account will be the first one (and the admin), so the
+// sign-up form can offer security alerts to that admin only. Never on our hosted
+// editions, where nobody becomes the instance's admin by signing up.
+router.get('/first-account', (req, res) => {
+  if (telemetry.forcedOff() === 'hosted') return res.json({ firstAccount: false });
+  const { c } = db.prepare('SELECT COUNT(*) AS c FROM users').get();
+  res.json({ firstAccount: c === 0 });
+});
+
 router.get('/oidc/config', (req, res) => {
   res.json({ enabled: oidc.isEnabled(), label: oidc.buttonLabel() });
 });

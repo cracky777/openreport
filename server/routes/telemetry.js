@@ -6,8 +6,12 @@
  * One row per instance, overwritten at each ping: what it runs now, first and
  * last seen. The caller's IP is never stored — not even the country — and
  * anything outside the expected shape is refused rather than trimmed.
+ *
+ * `/contact` keeps the email an admin ASKED us to write to (security fixes, new
+ * releases), by instance; `subscribe: false` deletes it. Never filled from a ping.
  */
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const { version: APP_VERSION } = require('../package.json');
 
@@ -18,6 +22,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}(-[0-9A-Za-z.]{1,20})?$/;
 const DB_KIND = /^[a-z0-9_-]{1,24}$/;
 const INSTALLS = new Set(['docker', 'source']);
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
 
 db.exec(`CREATE TABLE IF NOT EXISTS telemetry_instances (
   instance_id TEXT PRIMARY KEY,
@@ -28,6 +33,23 @@ db.exec(`CREATE TABLE IF NOT EXISTS telemetry_instances (
   first_seen TEXT NOT NULL,
   last_seen TEXT NOT NULL
 )`);
+
+db.exec(`CREATE TABLE IF NOT EXISTS telemetry_contacts (
+  instance_id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  subscribed_at TEXT NOT NULL
+)`);
+
+function validContact(b) {
+  if (!b || typeof b !== 'object' || Object.keys(b).length !== 3) return null;
+  if (!UUID.test(String(b.instanceId))) return null;
+  if (typeof b.email !== 'string' || !EMAIL.test(b.email)) return null;
+  if (typeof b.subscribe !== 'boolean') return null;
+  return { instanceId: b.instanceId, email: b.email.toLowerCase(), subscribe: b.subscribe };
+}
+
+// Public and unauthenticated: a bot must not fill the table.
+const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
 
 function validPing(b) {
   if (!b || typeof b !== 'object') return null;
@@ -66,7 +88,21 @@ function createRouter({ fetchImpl } = {}) {
     `).run(p.instanceId, p.version, p.install, JSON.stringify(p.databases), p.ai ? 1 : 0, now, now);
     res.json({ latest: await latestRelease({ fetchImpl }) });
   });
+  router.post('/contact', contactLimiter, (req, res) => {
+    const c = validContact(req.body);
+    if (!c) return res.status(400).json({ error: 'Invalid contact' });
+    if (c.subscribe) {
+      db.prepare(`
+        INSERT INTO telemetry_contacts (instance_id, email, subscribed_at) VALUES (?, ?, ?)
+        ON CONFLICT(instance_id) DO UPDATE SET email = excluded.email, subscribed_at = excluded.subscribed_at
+      `).run(c.instanceId, c.email, new Date().toISOString());
+    } else {
+      // Both must match: knowing an email is not enough to unsubscribe someone else's instance.
+      db.prepare('DELETE FROM telemetry_contacts WHERE instance_id = ? AND email = ?').run(c.instanceId, c.email);
+    }
+    res.json({ ok: true });
+  });
   return router;
 }
 
-module.exports = { createRouter, validPing };
+module.exports = { createRouter, validPing, validContact };

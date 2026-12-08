@@ -29,3 +29,17 @@ console.log(`  versions:  ${tally(month, (r) => r.version)}`);
 console.log(`  install:   ${tally(month, (r) => r.install)}`);
 console.log(`  databases: ${tally(month, (r) => JSON.parse(r.databases))}`);
 console.log(`  AI on:     ${month.filter((r) => r.ai).length} of ${month.length}`);
+
+let contacts = [];
+try {
+  contacts = db.prepare(`
+    SELECT c.email, c.subscribed_at, i.version, i.install, i.last_seen
+    FROM telemetry_contacts c LEFT JOIN telemetry_instances i ON i.instance_id = c.instance_id
+    ORDER BY c.subscribed_at DESC
+  `).all();
+} catch { /* no admin has subscribed yet: the table is created on the first one */ }
+console.log(`Admins who asked for security alerts and news: ${contacts.length}`);
+for (const c of contacts) {
+  const seen = c.last_seen ? `last ping ${c.last_seen.slice(0, 10)}` : 'telemetry off';
+  console.log(`  ${c.email}  (${c.version || '?'}, ${c.install || '?'}, ${seen}, since ${c.subscribed_at.slice(0, 10)})`);
+}

@@ -43,8 +43,8 @@ export function AuthProvider({ children }) {
     return res.data.user;
   };
 
-  const register = async (email, password, displayName) => {
-    const res = await api.post('/auth/register', { email, password, displayName });
+  const register = async (email, password, displayName, updates = false) => {
+    const res = await api.post('/auth/register', { email, password, displayName, updates });
     // In cloud mode the server returns verificationRequired:true and does
     // NOT auto-log-in. Return the full response so the Login page can
     // branch on it instead of jumping into the app.

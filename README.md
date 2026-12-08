@@ -189,6 +189,11 @@ No names, emails, hostnames, tables, queries or data, and your IP address is not
 **Admin › Settings**, or for good with `OPENREPORT_TELEMETRY=0` in the environment (the switch then disappears).
 The code is in [`server/utils/telemetry.js`](server/utils/telemetry.js).
 
+Separately, and only if you ask for it, you can get an email about security fixes and new releases (a few a
+year): tick the box when you create the first account, or give an address in **Admin › Settings**. That email is
+sent once to openreport.io with your instance's random id, never inside the daily ping, and **Unsubscribe** in
+the same place deletes it on our side.
+
 ## Contributing
 
 Contributions are welcome.
