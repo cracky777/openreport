@@ -29,7 +29,9 @@ const SUGGESTIONS = {
  * only — it never sees data). Admins and editors also get the cards that
  * bring data in (connect a database, import a file). Questions about data
  * are Chat's.
- * @param {boolean} compact   a phone: the panel covers the page, `onClose` folds it
+ * @param {boolean} compact   a phone: the panel covers the page
+ * @param {boolean} open      shown; folded, it keeps its conversation
+ * @param {Function} onClose  folds it (the reader opens it again from the guide's header)
  */
 export default function HelpAssistant({ compact, open = true, onClose, status, onStatusChange }) {
   const { user } = useAuth();
@@ -64,7 +66,7 @@ export default function HelpAssistant({ compact, open = true, onClose, status, o
   const unavailable = status && !status.enabled && !needsSetup;
 
   return (
-    <aside style={compact ? { ...compactShellStyle, transform: open ? 'none' : 'translateX(100%)' } : { ...shellStyle, width }}
+    <aside style={compact ? { ...compactShellStyle, transform: open ? 'none' : 'translateX(100%)' } : { ...shellStyle, width, display: open ? 'flex' : 'none' }}
       aria-label="Help assistant" aria-hidden={!open} inert={!open}>
       {!compact && <div {...handleProps} title="Drag to resize" />}
       <header style={headerStyle}>
@@ -77,7 +79,7 @@ export default function HelpAssistant({ compact, open = true, onClose, status, o
           <button style={iconBtn} onClick={() => setEditingProvider((v) => !v)} title="Your AI provider" aria-label="Your AI provider"><TbSettings size={16} /></button>
         )}
         <button style={iconBtn} onClick={reset} disabled={!messages.length} title="New conversation" aria-label="New conversation"><TbPlus size={16} /></button>
-        {compact && <button style={iconBtn} onClick={onClose} title="Close" aria-label="Close assistant"><TbX size={16} /></button>}
+        {onClose && <button style={iconBtn} onClick={onClose} title="Close" aria-label="Close assistant"><TbX size={16} /></button>}
       </header>
 
       {showProvider ? (
