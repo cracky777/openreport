@@ -93,6 +93,11 @@ function ruleOf(raw, effective) {
  * @param {object} ctx       { effective, rank?: {n, op, by?} from the model's reading of the request, keepRank?: {field, op, n} of the previous answer, alone: the only visual proposed }
  * @returns {{ binding: object, config: object } | { error: string }} what to merge into the widget
  */
+// The styles of a slicer (the filter widget), as in its property panel.
+// dateRange: from – to; dateRelative: the last N days / months…; dateCalendar: a calendar.
+const SLICER_STYLES = ['list', 'dropdown', 'buttons', 'range', 'search', 'dateRange', 'dateRelative', 'dateCalendar'];
+const DATE_SLICER_STYLES = new Set(['dateRange', 'dateRelative', 'dateCalendar']);
+
 function shapeWidget(raw, binding, ctx) {
   const { effective } = ctx;
   const config = {};
@@ -150,6 +155,18 @@ function shapeWidget(raw, binding, ctx) {
   const limit = Math.floor(Number(raw.limit));
   if (limit >= 1 && LIMITED_TYPES.has(raw.type)) config.dataLimit = Math.min(limit, MAX_ROWS);
 
+  // A slicer's style, as the property panel offers it: the period pickers
+  // only on a date (a dropdown of every day was all the assistant could make).
+  if (raw.type === 'filter' && raw.slicerStyle !== undefined && raw.slicerStyle !== null && raw.slicerStyle !== '') {
+    const style = String(raw.slicerStyle);
+    const dim = (binding.selectedDimensions || [])[0];
+    if (!SLICER_STYLES.includes(style)) return { error: `slicerStyle must be one of ${SLICER_STYLES.join(', ')}` };
+    if (DATE_SLICER_STYLES.has(style) && kindOf(dim, effective) !== 'date') {
+      return { error: `slicerStyle ${style} picks a period and needs a date dimension; ${dim} is not one — use list, dropdown, buttons, range or search` };
+    }
+    config.slicerStyle = style;
+  }
+
   return { binding: out, config };
 }
 
@@ -168,7 +185,8 @@ function shapingArgsOf(widget) {
     timePeriod: b.timePeriod,
     sort: c.sortOrder,
     limit: c.dataLimit,
+    ...(c.slicerStyle ? { slicerStyle: c.slicerStyle } : {}),
   };
 }
 
-module.exports = { shapeWidget, shapingArgsOf, isRanked, TIME_PRESETS, ALL_OPS, MAX_RANK };
+module.exports = { shapeWidget, shapingArgsOf, isRanked, TIME_PRESETS, ALL_OPS, MAX_RANK, SLICER_STYLES };

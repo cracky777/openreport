@@ -66,8 +66,10 @@ function dressWidget(widget, { effective, cardinality = {} }) {
     if (c && !c.more && c.n <= MAX_LABELLED_BARS) set('showDataLabels', true);
   }
   if (type === 'filter') {
-    // A dropdown sits in a strip; a list takes a chart's height.
-    set('slicerStyle', 'dropdown');
+    // A dropdown sits in a strip; a list takes a chart's height. A date picks
+    // a period (from – to): a dropdown of every day is no date filter.
+    const d = dims[0] && (effective.dimensions || []).find((x) => x.name === dims[0]);
+    set('slicerStyle', d && /date|time/i.test(String(d.type || '')) ? 'dateRange' : 'dropdown');
     if (dims[0] && !config.title) config.title = labelOf(effective, dims[0]);
   }
   if ((type === 'table' || type === 'pivotTable') && measures.length) {

@@ -214,3 +214,29 @@ describe('charts read by their reader', () => {
     expect(validateWidgetsProposal({ widgets: [combo({ dataLabels: false })] }, ctx).widgets[0].config.showDataLabels).toBe(false);
   });
 });
+
+describe('a slicer the assistant makes', () => {
+  const page = { width: 1140, height: 800 };
+  const ctx = { effective, page, pageContext: { widgets: [] }, library: [] };
+  const filter = (dim, extra = {}) => ({ type: 'filter', answers: 'control', title: '', rationale: 'r', binding: { selectedDimensions: [dim] }, ...extra });
+
+  test('a date picks a period by default, never a dropdown of every day', () => {
+    expect(dressWidget(widget('filter', { selectedDimensions: ['d.day'] }), { effective }).config).toEqual({ slicerStyle: 'dateRange', title: 'Day' });
+  });
+
+  test('the style asked for is kept: a period picker on a date, any other style on any field', () => {
+    for (const style of ['dateRange', 'dateRelative', 'dateCalendar', 'dropdown']) {
+      const { widgets, errors } = validateWidgetsProposal({ widgets: [filter('d.day', { slicerStyle: style })] }, ctx);
+      expect(errors).toEqual([]);
+      expect(widgets[0].config.slicerStyle).toBe(style);
+      expect(dressWidget(widgets[0], { effective }).config.slicerStyle).toBe(style);
+    }
+    expect(validateWidgetsProposal({ widgets: [filter('d.country', { slicerStyle: 'buttons' })] }, ctx).widgets[0].config.slicerStyle).toBe('buttons');
+  });
+
+  test('a period picker on a field that is no date is refused, with what to use instead', () => {
+    const { widgets, errors } = validateWidgetsProposal({ widgets: [filter('d.country', { slicerStyle: 'dateRange' })] }, ctx);
+    expect(widgets).toEqual([]);
+    expect(errors.join(' ')).toMatch(/needs a date dimension.*use list, dropdown, buttons, range or search/);
+  });
+});

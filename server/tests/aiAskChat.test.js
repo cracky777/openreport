@@ -134,7 +134,7 @@ describe('POST /api/ai/models/:id/chat', () => {
     // read_help comes with the user guide (help.md), when there is one.
     expect(tools.map((t) => t.name).filter((n) => n !== 'read_help' && n !== 'recall_conversations')).toEqual(['query_cached_data', 'propose_widgets', 'propose_report', 'propose_action', 'ask_user']);
     const item = tools[1].parameters.properties.widgets.items;
-    expect(Object.keys(item.properties)).toEqual(['type', 'subType', 'title', 'fieldNames', 'fieldDecimals', 'answers', 'topN', 'bottomN', 'rankBy', 'filters', 'timePeriod', 'drill', 'sort', 'limit', 'binding', 'rationale', 'dataLabels', 'highlight']);
+    expect(Object.keys(item.properties)).toEqual(['type', 'subType', 'title', 'fieldNames', 'fieldDecimals', 'answers', 'topN', 'bottomN', 'rankBy', 'filters', 'timePeriod', 'drill', 'sort', 'limit', 'slicerStyle', 'binding', 'rationale', 'dataLabels', 'highlight']);
   });
 
   test('schema-only sharing offers no data tool', async () => {

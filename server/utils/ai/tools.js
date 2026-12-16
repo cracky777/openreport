@@ -8,7 +8,7 @@ const { navLook } = require('./pageNav');
 const { BINDING_KEYS, DECOR_TYPES, DESIGN_CONFIG, TABLE_LOOK, PAGE_LOOK } = require('./validateProposal');
 const { FONTS } = require('./fonts');
 const { HARMONIES, HARMONY_NOTES } = require('./colorScheme');
-const { TIME_PRESETS, ALL_OPS, MAX_RANK } = require('./widgetShaping');
+const { TIME_PRESETS, ALL_OPS, MAX_RANK, SLICER_STYLES } = require('./widgetShaping');
 const { ACTIONS_FOR, FREQUENCIES, WEEKDAYS } = require('./actions');
 
 // "header{fontColor,bgColor,…} values{…}": the nested shape of tableConfig, from the validator's own table.
@@ -129,6 +129,7 @@ const PROPOSE_WIDGETS = {
             drill: { type: 'boolean', description: 'true ONLY when the user asks to drill down (e.g. region, then its cities on click): several dimensions in selectedDimensions are then kept as levels. Otherwise a second axis dimension is moved to the legend.' },
             sort: { type: 'string', enum: ['asc', 'desc'], description: 'Order the categories by value (bar, pie, treemap). A top / bottom N is sorted already.' },
             limit: { type: 'integer', minimum: 1, maximum: 10000, description: 'table, pivotTable: maximum number of rows' },
+            slicerStyle: { type: 'string', enum: SLICER_STYLES, description: 'filter only: how the reader picks. On a DATE dimension, a period: dateRange (from – to, the default for a date), dateRelative (the last N days, months…), dateCalendar (days on a calendar). Otherwise: dropdown (the default: a strip), list, buttons (a few values side by side), range (a slider between two values), search (text that the values contain)' },
             binding: {
               type: 'object',
               description: 'Field names copied exactly from the schema',
