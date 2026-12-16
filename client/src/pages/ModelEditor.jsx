@@ -328,17 +328,9 @@ export default function ModelEditor() {
     load();
   }, [id, navigate, runValidation, loadModelTables, columnsUrl]);
 
-  // The joins the draft's tables call for (server: utils/relationships.js):
-  // the foreign keys the database declares and, with `byName`, key column
-  // names; fact → dimension, no loop, no second path. Applied to the draft —
-  // the joins added, and with `byName` the roles of tables that had none.
-  // Returns the server's answer for the caller to report.
-  // `tables`: the selection about to be committed, when the caller has just set it.
-  const applyRelationships = useCallback(async (byName, columnsByTable, tables = selectedTables) => {
-    const columns = Object.fromEntries(tables.map((t) => [t, (columnsByTable[t] || []).map((c) => c.column_name)]));
-    const roles = Object.fromEntries(Object.entries(tablePositions).filter(([, p]) => p && p.tableType).map(([t, p]) => [t, p.tableType]));
-    const res = await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns, joins, roles, byName });
-    const found = res.data;
+  // Joins and roles found (by the database's keys, the names or the AI),
+  // added to the draft: a role only where the table had none.
+  const applyFound = useCallback((found) => {
     if (found.joins.length) {
       setJoins((prev) => [...prev, ...found.joins.map(({ reason: _r, ...j }) => j)]);
     }
@@ -352,23 +344,57 @@ export default function ModelEditor() {
       });
     }
     return found;
-  }, [selectedTables, tablePositions, joins, model]);
+  }, []);
+
+  // The joins the draft's tables call for (server: utils/relationships.js):
+  // the foreign keys the database declares and, with `byName`, key column
+  // names; fact → dimension, no loop, no second path. Applied to the draft —
+  // the joins added, and with `byName` the roles of tables that had none.
+  // Returns the server's answer for the caller to report.
+  // `tables`: the selection about to be committed, when the caller has just set it.
+  const applyRelationships = useCallback(async (byName, columnsByTable, tables = selectedTables) => {
+    const columns = Object.fromEntries(tables.map((t) => [t, (columnsByTable[t] || []).map((c) => c.column_name)]));
+    const roles = Object.fromEntries(Object.entries(tablePositions).filter(([, p]) => p && p.tableType).map(([t, p]) => [t, p.tableType]));
+    const res = await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns, joins, roles, byName });
+    return applyFound(res.data);
+  }, [selectedTables, tablePositions, joins, model, applyFound]);
+
 
   const [detecting, setDetecting] = useState(false);
+  const reportFound = (found) => {
+    const parts = [];
+    parts.push(found.joins.length
+      ? `${found.joins.length} relationship${found.joins.length > 1 ? 's' : ''} added`
+      : 'No new relationship found');
+    const roleCount = Object.keys(found.roles).length;
+    if (roleCount) parts.push(`${roleCount} table${roleCount > 1 ? 's' : ''} marked fact or dimension`);
+    if (found.skipped.length) {
+      parts.push(`skipped: ${found.skipped.map((j) => `${j.from_table} → ${j.to_table} (${j.why})`).join('; ')}`);
+    }
+    toast(parts.join(' · '), found.joins.length ? 'success' : 'info');
+  };
+  // The AI reads the draft's table and column names and types (never a row)
+  // and says which columns join; the server keeps what passes the same rules
+  // as the name detection.
+  const [detectingWithAi, setDetectingWithAi] = useState(false);
+  const detectWithAi = async () => {
+    setDetectingWithAi(true);
+    try {
+      const columns = Object.fromEntries(selectedTables.map((t) => [t, (tableColumns[t] || []).map((c) => ({ name: c.column_name, type: c.data_type || null }))]));
+      const roles = Object.fromEntries(Object.entries(tablePositions).filter(([t, p]) => selectedTables.includes(t) && p && p.tableType).map(([t, p]) => [t, p.tableType]));
+      const res = await api.post(`/ai/models/${id}/joins`, { tables: selectedTables, columns, joins, roles });
+      reportFound(applyFound(res.data));
+    } catch (err) {
+      toast(err?.response?.data?.error || 'The AI could not find the relationships');
+    } finally {
+      setDetectingWithAi(false);
+    }
+  };
   const detectRelationships = async () => {
     setDetecting(true);
     try {
       const found = await applyRelationships(true, tableColumns);
-      const parts = [];
-      parts.push(found.joins.length
-        ? `${found.joins.length} relationship${found.joins.length > 1 ? 's' : ''} added`
-        : 'No new relationship found');
-      const roleCount = Object.keys(found.roles).length;
-      if (roleCount) parts.push(`${roleCount} table${roleCount > 1 ? 's' : ''} marked fact or dimension`);
-      if (found.skipped.length) {
-        parts.push(`skipped: ${found.skipped.map((j) => `${j.from_table} → ${j.to_table} (${j.why})`).join('; ')}`);
-      }
-      toast(parts.join(' · '), found.joins.length ? 'success' : 'info');
+      reportFound(found);
     } catch (err) {
       toast(err?.response?.data?.error || 'Could not detect the relationships');
     } finally {
@@ -1193,6 +1219,7 @@ export default function ModelEditor() {
           rlsDialogTable={rlsDialogTable} setRlsDialogTable={setRlsDialogTable}
           setSelectedTables={setSelectedTables} tableColumns={tableColumns}
           onDetectRelationships={detectRelationships} detecting={detecting}
+          onDetectWithAi={aiStatus?.enabled && selectedTables.length > 1 ? detectWithAi : null} detectingWithAi={detectingWithAi}
           onArrange={() => setTablePositions((prev) => layoutPositions(prev, selectedTables, joins, (t) => (tableColumns[t] || []).length, { all: true }))}
           addFile={canLinkSources ? { sources: linkableFiles, onImport: () => addFileRef.current?.click(), onPick: linkExisting } : null}
         />

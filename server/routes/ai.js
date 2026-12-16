@@ -41,6 +41,7 @@ const { colorWidgets } = require('../utils/ai/dress');
 const aiFeedback = require('../utils/ai/feedback');
 const { cleanDraft, runModelChat } = require('../utils/ai/modelAssistant');
 const { runHelpChat } = require('../utils/ai/helpAssistant');
+const { runJoinDetection } = require('../utils/ai/joinAssistant');
 const { connectionForModel, isFileSource, describeSource, linkedSourcesOf, querySourceOf, columnsOf } = require('../utils/modelSources');
 const { outputsOf } = require('../utils/fileShape');
 const wsAccess = require('../utils/workspaceAccess');
@@ -517,6 +518,34 @@ router.post('/models/:modelId/model-chat', requireAuth, chatLimiter, async (req,
   const saved = parseModel(modelRow);
   const catalogScope = openMetadata ? { om: openMetadata, modelId: modelRow.id, fields: [...(saved.dimensions || []), ...(saved.measures || [])] } : null;
   return answer(req, res, { assistant: 'model', modelId: modelRow.id }, () => runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope, role: req.user.role }, { recall: recallFor(req) }));
+});
+
+// "Detect with AI" in the model editor: the joins of the editor's unsaved
+// draft, as the assistant reads them from table and column names and types —
+// never rows. Same bar as the model assistant: whoever may change the model.
+// Every join it gives goes through the rules of the name detection.
+const isName = (v) => typeof v === 'string' && v.length > 0 && v.length <= 256;
+router.post('/models/:modelId/joins', requireAuth, chatLimiter, async (req, res) => {
+  const modelRow = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.modelId);
+  if (!modelRow) return res.status(404).json({ error: 'Model not found' });
+  if (!canWriteModel(modelRow, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
+  const { config, reason } = resolveAccess(req);
+  if (!config) return refuseWithoutConfig(res, reason);
+
+  const { tables, columns = {}, joins = [], roles = {} } = req.body || {};
+  const valid = Array.isArray(tables) && tables.length >= 2 && tables.length <= 100 && tables.every(isName)
+    && columns && typeof columns === 'object'
+    && Object.values(columns).every((cs) => Array.isArray(cs) && cs.length <= 500 && cs.every((c) => c && isName(c.name) && (c.type == null || (typeof c.type === 'string' && c.type.length <= 64))))
+    && Array.isArray(joins) && joins.length <= 200 && joins.every((j) => j && ['from_table', 'from_column', 'to_table', 'to_column'].every((k) => isName(j[k])))
+    && roles && typeof roles === 'object' && Object.values(roles).every((r) => r === null || r === 'fact' || r === 'dimension');
+  if (!valid) return res.status(400).json({ error: 'Pick at least two tables; tables, columns, joins and roles are required in the model\'s shape' });
+  const draft = {
+    tables,
+    columns: Object.fromEntries(tables.map((t) => [t, (columns[t] || []).map((c) => ({ name: c.name, type: c.type || null }))])),
+    joins: joins.map((j) => ({ from_table: j.from_table, from_column: j.from_column, to_table: j.to_table, to_column: j.to_column, cardinality: j.cardinality })),
+    roles: Object.fromEntries(Object.entries(roles).filter(([t, r]) => r && tables.includes(t))),
+  };
+  return answer(req, res, { assistant: 'joins', modelId: modelRow.id }, () => runJoinDetection({ config, ...draft }));
 });
 
 // Help with the tool itself, for anyone who has the assistant — a viewer, or a

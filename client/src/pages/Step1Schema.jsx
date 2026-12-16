@@ -1,4 +1,4 @@
-import { TbWand, TbLayoutGrid } from 'react-icons/tb';
+import { TbWand, TbLayoutGrid, TbSparkles } from 'react-icons/tb';
 import AddFileMenu from '../components/AddFilesButton/AddFileMenu';
 import SchemaCanvas from '../components/SchemaCanvas/SchemaCanvas';
 import RLSDialog from '../components/SchemaCanvas/RLSDialog';
@@ -42,6 +42,8 @@ export default function Step1Schema({
   rlsDialogTable, setRlsDialogTable,
   setSelectedTables, tableColumns,
   onDetectRelationships, detecting, onArrange,
+  // Only when an AI is configured: the same detection, the AI reading the names.
+  onDetectWithAi = null, detectingWithAi = false,
   addFile,
 }) {
   return (
@@ -58,6 +60,18 @@ export default function Step1Schema({
         >
           <TbWand size={14} /> {detecting ? 'Detecting…' : 'Detect relationships'}
         </button>
+        {onDetectWithAi && (
+          <button
+            type="button"
+            className="btn-hover"
+            style={detectBtn}
+            onClick={onDetectWithAi}
+            disabled={detectingWithAi}
+            title="Ask the AI which columns join the tables: it reads the table and column names and types, never a row. What it finds goes through the same checks — from fact to dimension tables, without loops"
+          >
+            <TbSparkles size={14} /> {detectingWithAi ? 'Asking the AI…' : 'Test with AI'}
+          </button>
+        )}
         {onArrange && (
           <button type="button" className="btn-hover" style={detectBtn} onClick={onArrange}
             title="Lay the tables out by their joins: the facts in the middle, their dimensions around them, the rest below">
