@@ -36,3 +36,64 @@ describe('buildSrcDoc', () => {
     expect(doc).toContain('<\\/script><script>alert(1)<\\/script>');
   });
 });
+
+// The sandbox's own scripts, run in order in a stand-in window: what the host
+// receives, and when. Both custom visuals of a report once showed "Visual did
+// not call OpenReportRegisterVisual()" although both did: the sandbox said
+// `loaded` before the parser reached the visual's code, and the host's init
+// could be handled in between.
+import vm from 'node:vm';
+
+function runSandbox(bundle) {
+  const sent = [];
+  const handlers = { message: [], error: [] };
+  const win = {
+    addEventListener: (type, fn) => (handlers[type] || (handlers[type] = [])).push(fn),
+    parent: { postMessage: (msg) => sent.push({ ...msg }) },
+  };
+  win.window = win;
+  win.document = { getElementById: () => ({}), elementFromPoint: () => null };
+  const ctx = vm.createContext(win);
+  const scripts = [...buildSrcDoc(bundle).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const run = (code) => {
+    try { vm.runInContext(code, ctx); } catch (err) {
+      // A browser reports an uncaught error to the window's error listeners.
+      handlers.error.forEach((fn) => fn({ message: String(err.message || err) }));
+    }
+  };
+  return {
+    sent, ctx,
+    load: () => scripts.forEach(run),
+    host: (msg) => handlers.message.forEach((fn) => fn({ data: { source: 'or-cv-host', ...msg } })),
+  };
+}
+
+describe('the sandbox and its host', () => {
+  it('says loaded only once the visual has registered', () => {
+    const sb = runSandbox('OpenReportRegisterVisual({ render() {} });');
+    sb.load();
+    expect(sb.sent.map((m) => m.type)).toEqual(['registered', 'loaded']);
+    sb.host({ type: 'init', data: {} });
+    expect(sb.sent.at(-1).type).toBe('ready');
+  });
+
+  it('an init before the visual registers renders once it does', () => {
+    const sb = runSandbox('globalThis.later = () => OpenReportRegisterVisual({ render(root, ctx) { globalThis.drew = ctx.data.n; } });');
+    sb.load();
+    sb.host({ type: 'init', data: { n: 1 } });
+    expect(sb.sent.map((m) => m.type)).not.toContain('error');
+    sb.host({ type: 'update', data: { n: 2 } });
+    vm.runInContext('later()', sb.ctx);
+    expect(sb.ctx.drew).toBe(2);
+    expect(sb.sent.at(-1).type).toBe('ready');
+  });
+
+  it('a visual whose code fails reports that failure, not a missing registration', () => {
+    const sb = runSandbox('d3.select("#root"); OpenReportRegisterVisual({ render() {} });');
+    sb.load();
+    sb.host({ type: 'init', data: {} });
+    const errors = sb.sent.filter((m) => m.type === 'error').map((m) => m.message);
+    expect(errors.length).toBeGreaterThan(0);
+    errors.forEach((e) => expect(e).toMatch(/d3/));
+  });
+});

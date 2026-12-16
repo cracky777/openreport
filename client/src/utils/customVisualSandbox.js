@@ -36,6 +36,12 @@ ${csp}<meta charset="utf-8">
 <script>
 (function () {
   var visual = null;
+  // The first render the host asked for before the visual registered (a
+  // visual that registers once its own library has loaded), and the first
+  // error the visual's code raised: an init with no visual reports that
+  // error, not a missing registration it caused.
+  var pendingInit = null;
+  var firstError = null;
   var root = document.getElementById('root');
   var post = function (msg) {
     msg.source = 'or-cv';
@@ -43,6 +49,10 @@ ${csp}<meta charset="utf-8">
   };
   var callbacks = {
     onCrossFilter: function (dim, value) { post({ type: 'crossFilter', dim: dim, value: value }); }
+  };
+  var render = function (m) {
+    visual.render(root, { data: m.data, config: m.config, width: m.width, height: m.height, callbacks: callbacks });
+    post({ type: 'ready' });
   };
 
   window.OpenReportRegisterVisual = function (impl) {
@@ -52,6 +62,11 @@ ${csp}<meta charset="utf-8">
     }
     visual = impl;
     post({ type: 'registered' });
+    if (pendingInit) {
+      var m = pendingInit;
+      pendingInit = null;
+      try { render(m); } catch (err) { post({ type: 'error', message: String((err && err.message) || err) }); }
+    }
   };
 
   window.addEventListener('message', function (e) {
@@ -59,10 +74,13 @@ ${csp}<meta charset="utf-8">
     if (!m || m.source !== 'or-cv-host') return;
     try {
       if (m.type === 'init') {
-        if (!visual) { post({ type: 'error', message: 'Visual did not call OpenReportRegisterVisual()' }); return; }
-        visual.render(root, { data: m.data, config: m.config, width: m.width, height: m.height, callbacks: callbacks });
-        post({ type: 'ready' });
+        if (visual) { render(m); return; }
+        if (firstError) { post({ type: 'error', message: firstError }); return; }
+        // Not registered yet: render as soon as it does. The host's ready
+        // timer says so if it never does.
+        pendingInit = m;
       } else if (m.type === 'update') {
+        if (pendingInit) { pendingInit = m; return; }
         // Same shape as render's ctx, callbacks included: a visual that
         // rebuilds its DOM on update (the template does) wires its click
         // handlers from this ctx, and without callbacks cross-filtering
@@ -85,14 +103,21 @@ ${csp}<meta charset="utf-8">
 
   // Capture uncaught errors inside the visual so they surface in the host UI
   window.addEventListener('error', function (e) {
-    post({ type: 'error', message: String(e.message || 'Visual runtime error') });
+    var message = String(e.message || 'Visual runtime error');
+    if (!firstError) firstError = message;
+    post({ type: 'error', message: message });
   });
-
-  post({ type: 'loaded' });
 })();
 </script>
 <script>
 ${safe}
+</script>
+<script>
+// Announced once the visual's code has run, not before: announced first, the
+// host's init could be handled while the parser had not reached the visual
+// yet (a large bundle, a busy page), and a visual that does register was
+// reported as one that did not.
+parent.postMessage({ source: 'or-cv', type: 'loaded' }, '*');
 </script>
 </body>
 </html>`;
