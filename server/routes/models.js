@@ -39,7 +39,8 @@ const { buildMultiFactBody } = require('../utils/sqlBuilder/multiFact');
 const { buildFromClause } = require('../utils/sqlBuilder/fromClause');
 const { groupedDimMeasure, readsDistinctRows, reachesPerPeriod } = require('../utils/sqlBuilder/dimMeasure');
 const { joinTypeMismatch } = require('../utils/joinTypes');
-const { isFileSource, linkedSourcesOf, aliasFor, sourceIdsOf, connectionForModel } = require('../utils/modelSources');
+const { isFileSource, linkedSourcesOf, aliasFor, sourceIdsOf, connectionForModel, querySourceOf, isCombined, prepareCopies, sourcePlan, tablesOf, columnsOf } = require('../utils/modelSources');
+const sourceCopies = require('../utils/sourceCopies');
 const { buildTopNOrderLimit } = require('../utils/sqlBuilder/orderLimit');
 const { dimensionTables, expressionTables, dimensionAggregate, fanOutTables } = require('../utils/sqlBuilder/dimensionTables');
 const { normalizeRows } = require('../utils/rowNormalize');
@@ -190,7 +191,7 @@ router.get('/:id', (req, res, next) => {
       linked_datasources: linkedSourcesOf(row.id).map((l) => ({ id: l.datasource_id, name: l.name, alias: l.alias })),
       // The engine the model's SQL runs on: the expression editor offers
       // that engine's functions and names it.
-      db_type: (row.datasource_id && db.prepare('SELECT db_type FROM datasources WHERE id = ?').get(row.datasource_id)?.db_type) || null,
+      db_type: (row.datasource_id && querySourceOf(row)?.db_type) || null,
     },
   });
 });
@@ -236,12 +237,9 @@ router.put('/:id', authFor('write'), (req, res) => {
   if (datasourceId && datasourceId !== model.datasource_id) {
     if (!datasourceUsable(datasourceId, req)) return res.status(404).json({ error: 'Target datasource not found' });
     if (!sourceInWorkspace(datasourceId, wsAccess.modelHome(model))) return res.status(403).json({ error: SOURCE_NOT_HERE });
-    // A model combining files keeps a file as its own source, and not one it already links.
-    const linked = linkedSourcesOf(model.id);
-    if (linked.length) {
-      const target = db.prepare('SELECT db_type, extra_config FROM datasources WHERE id = ?').get(datasourceId);
-      if (!isFileSource(target)) return res.status(400).json({ error: 'This model combines imported files: its source must be an imported file too.' });
-      if (linked.some((l) => l.datasource_id === datasourceId)) return res.status(409).json({ error: 'This source is already linked to the model.' });
+    // A model combining sources does not take one it already links as its own.
+    if (linkedSourcesOf(model.id).some((l) => l.datasource_id === datasourceId)) {
+      return res.status(409).json({ error: 'This source is already linked to the model.' });
     }
   }
 
@@ -306,6 +304,16 @@ router.put('/:id', authFor('write'), (req, res) => {
     .catch((err) => console.warn('[rollup] invalidate on model update failed:', err.message));
 
   const updated = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
+  // A model combining sources gets the copies of the databases it now reads
+  // made in the background, so its first visual does not wait for them; a
+  // copy of a source it no longer reads goes.
+  if (isCombined(updated)) {
+    const reads = new Set(sourcePlan(updated).map((p) => p.source.id));
+    (async () => {
+      for (const c of sourceCopies.copiesOf(updated.id)) if (!reads.has(c.datasource_id)) await sourceCopies.dropCopies(updated.id, c.datasource_id);
+      await prepareCopies(updated);
+    })().catch((err) => console.warn('[copies] after model save:', err.message));
+  }
   res.json({
     model: {
       ...updated,
@@ -394,12 +402,10 @@ router.post('/import', authFor('write'), (req, res) => {
   // leave tables that exist nowhere.
   const links = [];
   if (fields.linkedSources.length) {
-    const own = db.prepare('SELECT db_type, extra_config FROM datasources WHERE id = ?').get(dsId);
-    if (!isFileSource(own)) return res.status(400).json({ error: 'This model combines imported files: its source must be an imported file too.' });
     for (const l of fields.linkedSources) {
-      const found = db.prepare('SELECT id, db_type, extra_config FROM datasources WHERE name = ?').all(l.datasourceName)
-        .find((c) => isFileSource(c) && c.id !== dsId && datasourceUsable(c.id, req));
-      if (!found) return res.status(400).json({ error: `Imported file "${l.datasourceName}" not found — import it first, then import the model again.` });
+      const found = db.prepare('SELECT id FROM datasources WHERE name = ?').all(l.datasourceName)
+        .find((c) => c.id !== dsId && datasourceUsable(c.id, req));
+      if (!found) return res.status(400).json({ error: `Data source "${l.datasourceName}" not found — create or import it first, then import the model again.` });
       if (links.some((x) => x.alias === l.alias || x.id === found.id)) return res.status(400).json({ error: `"${l.datasourceName}" is linked twice` });
       links.push({ id: found.id, alias: l.alias });
     }
@@ -485,30 +491,22 @@ router.put('/:id/shares', authFor('write'), (req, res) => {
 });
 
 // The tables the model can pick from, across its sources: its own source's
-// under their names, a linked file's as `alias__table` — read through the
-// connection its queries use, so the editor lists exactly what a query sees.
+// under their names, a linked one's as `alias__table` — read in each source,
+// so a database lists every table, copied for the model or not yet.
 router.get('/:id/tables', authFor('write'), async (req, res) => {
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
   if (!row || outOfScope(row, req)) return res.status(404).json({ error: 'Model not found' });
   if (!canWriteModel(row, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
   const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(row.datasource_id);
   if (!datasource) return res.status(404).json({ error: 'Datasource not found' });
-  const linked = linkedSourcesOf(row.id);
   try {
-    const names = await connectionForModel(row, datasource).getTables();
-    const tables = names.map((name) => {
-      const link = linked.find((l) => name.startsWith(`${l.alias}__`));
-      return link
-        ? { name, table: name.slice(link.alias.length + 2), sourceId: link.datasource_id, sourceName: link.name }
-        : { name, table: name, sourceId: datasource.id, sourceName: datasource.name };
-    });
-    res.json({ tables });
+    res.json({ tables: await tablesOf(row) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Columns of one of the model's tables (same connection as above).
+// Columns of one of the model's tables, read in its source (as above).
 router.get('/:id/tables/:table/columns', authFor('write'), async (req, res) => {
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
   if (!row || outOfScope(row, req)) return res.status(404).json({ error: 'Model not found' });
@@ -516,7 +514,7 @@ router.get('/:id/tables/:table/columns', authFor('write'), async (req, res) => {
   const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(row.datasource_id);
   if (!datasource) return res.status(404).json({ error: 'Datasource not found' });
   try {
-    res.json({ columns: await connectionForModel(row, datasource).getColumns(req.params.table) });
+    res.json({ columns: await columnsOf(row, req.params.table) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -530,7 +528,7 @@ router.get('/:id/validate', authFor('write'), async (req, res) => {
   if (!canWriteModel(row, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
   const model = parseModel(row);
 
-  const source = db.prepare('SELECT * FROM datasources WHERE id = ?').get(model.datasource_id);
+  const source = querySourceOf(model);
   if (!source) return res.status(404).json({ error: 'Datasource not found' });
 
   const { selected_tables: selectedTables, dimensions, measures, joins } = model;
@@ -647,10 +645,10 @@ router.get('/:id/validate', authFor('write'), async (req, res) => {
   }
 });
 
-// Link another imported file to the model: its tables join the model as
-// `alias__table`, next to those of the model's own source — which must be an
-// imported file too, as only files combine (utils/modelSources.js). Same bar as
-// building a model on a source: the caller reads it.
+// Link another source to the model: its tables join the model as
+// `alias__table`, next to those of the model's own source. Files and databases
+// combine alike: a database is read through a copy (utils/sourceCopies.js).
+// Same bar as building a model on a source: the caller reads it.
 router.post('/:id/datasources', authFor('write'), (req, res) => {
   const model = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
   if (!model || outOfScope(model, req)) return res.status(404).json({ error: 'Model not found' });
@@ -659,9 +657,7 @@ router.post('/:id/datasources', authFor('write'), (req, res) => {
   if (typeof datasourceId !== 'string' || !datasourceUsable(datasourceId, req)) return res.status(404).json({ error: 'Datasource not found' });
   if (!sourceInWorkspace(datasourceId, wsAccess.modelHome(model))) return res.status(403).json({ error: SOURCE_NOT_HERE });
 
-  const own = db.prepare('SELECT db_type, extra_config FROM datasources WHERE id = ?').get(model.datasource_id);
-  const other = db.prepare('SELECT id, name, db_type, extra_config FROM datasources WHERE id = ?').get(datasourceId);
-  if (!isFileSource(own) || !isFileSource(other)) return res.status(400).json({ error: 'Only imported files can be combined in one model.' });
+  const other = db.prepare('SELECT id, name FROM datasources WHERE id = ?').get(datasourceId);
   const linked = linkedSourcesOf(model.id).find((l) => l.datasource_id === datasourceId);
   // A link whose tables never reached the model is an attempt cut short (the
   // connection dropped before the model was saved): the next one takes it up.
@@ -678,7 +674,7 @@ router.post('/:id/datasources', authFor('write'), (req, res) => {
 
 // Unlink a source. Refused while the model still holds one of its tables:
 // every report built on them would break.
-router.delete('/:id/datasources/:datasourceId', authFor('write'), (req, res) => {
+router.delete('/:id/datasources/:datasourceId', authFor('write'), async (req, res) => {
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
   if (!row || outOfScope(row, req)) return res.status(404).json({ error: 'Model not found' });
   if (!canWriteModel(row, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
@@ -689,12 +685,66 @@ router.delete('/:id/datasources/:datasourceId', authFor('write'), (req, res) => 
     return res.status(409).json({ error: `Remove the tables of ${link.name} from the model first.` });
   }
   db.prepare('DELETE FROM model_datasources WHERE model_id = ? AND datasource_id = ?').run(row.id, link.datasource_id);
+  // Its copy goes; with the last link, the model reads its own source live again.
+  await sourceCopies.dropCopies(row.id, isCombined(row) ? link.datasource_id : null);
   queryCache.invalidateModel(row.id);
   res.json({ ok: true });
 });
 
+// The copies a combined model reads its databases through: when each was made,
+// how many rows, which tables were cut at the row cap, and how often they are
+// made again.
+function copiesView(row) {
+  const plan = isCombined(row) ? sourcePlan(row).filter((p) => !isFileSource(p.source)) : [];
+  const sources = plan.map((p) => {
+    const c = sourceCopies.copyRow(row.id, p.source.id);
+    return {
+      datasourceId: p.source.id,
+      name: p.source.name,
+      tables: p.tables.length,
+      status: c ? c.status : 'pending',
+      builtAt: c?.built_at ? `${c.built_at.replace(' ', 'T')}Z` : null,
+      rows: c ? Object.values(c.row_counts).reduce((a, n) => a + n, 0) : 0,
+      truncated: c ? c.truncated : [],
+      error: c?.error || null,
+    };
+  });
+  return { refresh: row.copy_refresh || 'daily', choices: sourceCopies.REFRESH_CHOICES, sources };
+}
+
+router.get('/:id/copies', authFor('write'), (req, res) => {
+  const row = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
+  if (!row || outOfScope(row, req)) return res.status(404).json({ error: 'Model not found' });
+  if (!canWriteModel(row, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
+  res.json(copiesView(row));
+});
+
+// Make the copies again now. Waits for them: the editor shows the outcome.
+router.post('/:id/copies/refresh', authFor('write'), async (req, res) => {
+  const row = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
+  if (!row || outOfScope(row, req)) return res.status(404).json({ error: 'Model not found' });
+  if (!canWriteModel(row, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
+  const failed = [];
+  for (const p of isCombined(row) ? sourcePlan(row) : []) {
+    if (isFileSource(p.source) || !p.tables.length) continue;
+    try { await sourceCopies.buildCopy(row.id, p.source, p.tables, { force: true }); }
+    catch (err) { failed.push(`${p.source.name}: ${err.message}`); }
+  }
+  res.status(failed.length ? 502 : 200).json({ ...copiesView(row), error: failed.length ? failed.join(' — ') : undefined });
+});
+
+router.put('/:id/copies', authFor('write'), (req, res) => {
+  const row = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
+  if (!row || outOfScope(row, req)) return res.status(404).json({ error: 'Model not found' });
+  if (!canWriteModel(row, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
+  const { refresh } = req.body || {};
+  if (!sourceCopies.REFRESH_CHOICES.includes(refresh)) return res.status(400).json({ error: `refresh must be one of ${sourceCopies.REFRESH_CHOICES.join(', ')}` });
+  db.prepare('UPDATE models SET copy_refresh = ? WHERE id = ?').run(refresh, row.id);
+  res.json(copiesView({ ...row, copy_refresh: refresh }));
+});
+
 // Delete model
-router.delete('/:id', authFor('write'), (req, res) => {
+router.delete('/:id', authFor('write'), async (req, res) => {
   const model = db.prepare('SELECT * FROM models WHERE id = ?').get(req.params.id);
   if (!model || outOfScope(model, req)) return res.status(404).json({ error: 'Model not found' });
   if (!canWriteModel(model, req.user, req)) return res.status(403).json({ error: 'Forbidden' });
@@ -709,6 +759,7 @@ router.delete('/:id', authFor('write'), (req, res) => {
   }
 
   db.prepare('DELETE FROM reports WHERE model_id = ? AND draft = 1').run(req.params.id);
+  await sourceCopies.dropCopies(req.params.id);
   db.prepare('DELETE FROM models WHERE id = ?').run(req.params.id);
   res.json({ message: 'Model deleted' });
 });
@@ -727,14 +778,14 @@ router.get('/:id/rls/rows', authFor('write'), async (req, res) => {
   const { table, primaryKey, columns, search } = req.query;
   if (!table || !primaryKey) return res.status(400).json({ error: 'table and primaryKey are required' });
 
-  const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(model.datasource_id);
+  const datasource = querySourceOf(model);
   if (!datasource) return res.status(404).json({ error: 'Datasource not found' });
 
   // Build a SELECT for the requested columns (default: just the primary key).
   // Column names are validated against the actual table schema to prevent injection.
   let conn;
   try {
-    conn = connectionForModel(model, datasource);
+    conn = connectionForModel(model, datasource, { tables: [table] });
     const cols = await conn.getColumns(table);
     const colSet = columnNameSet(cols);
 
@@ -820,14 +871,14 @@ router.post('/:id/validate-column-type', authFor('write'), async (req, res) => {
   const ALLOWED_DATE_FORMATS = ['auto', 'iso', 'dd/mm/yyyy', 'mm/dd/yyyy', 'dd-mm-yyyy', 'dd.mm.yyyy', 'yyyymmdd'];
   const fmt = ALLOWED_DATE_FORMATS.includes(dateFormat) ? dateFormat : 'auto';
 
-  const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(model.datasource_id);
+  const datasource = querySourceOf(model);
   if (!datasource) return res.status(404).json({ error: 'Datasource not found' });
 
   // Validate that the requested column actually exists on the table — also
   // protects against SQL injection via the column name.
   let conn;
   try {
-    conn = connectionForModel(model, datasource);
+    conn = connectionForModel(model, datasource, { tables: [table] });
     const cols = await conn.getColumns(table);
     const colSet = columnNameSet(cols);
     if (!colSet.has(column)) return res.status(400).json({ error: `Column "${column}" not found in table` });
@@ -932,12 +983,12 @@ router.post('/:id/detect-cardinality', requireAuth, async (req, res) => {
   const { table, column } = req.body || {};
   if (!table || !column) return res.status(400).json({ error: 'table and column are required' });
 
-  const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(model.datasource_id);
+  const datasource = querySourceOf(model);
   if (!datasource) return res.status(404).json({ error: 'Datasource not found' });
 
   let conn;
   try {
-    conn = connectionForModel(model, datasource);
+    conn = connectionForModel(model, datasource, { tables: [table] });
     // Defensive: column must exist on the table (also blocks SQL injection
     // through the column name since we splice it into the query string).
     const cols = await conn.getColumns(table);
@@ -1047,7 +1098,7 @@ const queryHandler = asyncRoute(async (req, res) => {
     });
   });
 
-  const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(model.datasource_id);
+  const datasource = querySourceOf(model);
   if (!datasource) return res.status(404).json({ error: 'Datasource not found' });
   const dbType = datasource.db_type;
   // Body summary — tells us which client path fired this request (slicer

@@ -54,12 +54,13 @@ const primaryBtn = {
 
 // `tableInfo`: where each table comes from ({ name, table, sourceName }) — a
 // model reading several files lists its tables under each source.
-// `sources`: the model's own source, the files it links and the ones it could,
-// with the actions on them; null when the model cannot combine files (a
-// database connection, or no right to edit it).
+// `sources`: the model's own source, the sources it links and the ones it
+// could — files and databases — with the actions on them; null without the
+// right to edit the model. `copies`: the panel on the copies a model combining
+// a database with other sources reads it through.
 export default function Step0Tables({
   tableSearch, setTableSearch, tablesLoading, tablesError,
-  filteredTables, selectedTables, toggleTable, enterStep1, tableInfo = [], sources,
+  filteredTables, selectedTables, toggleTable, enterStep1, tableInfo = [], sources, copies = null,
 }) {
   const info = new Map(tableInfo.map((t) => [t.name, t]));
   const groups = [];
@@ -83,8 +84,8 @@ export default function Step0Tables({
             value={tableSearch} onChange={(e) => setTableSearch(e.target.value)}
             style={searchInput}
           />
-          {/* A model on an imported file reads other files too: each one a data
-              source of its own, its tables listed below under its name. */}
+          {/* A model reads other sources too, files and databases: each one a
+              data source of its own, its tables listed below under its name. */}
           {sources && (
             <div style={sourcesBox}>
               <span style={sourcesLabel}>Sources:</span>
@@ -104,11 +105,12 @@ export default function Step0Tables({
                   style={linkSelect}
                 >
                   <option value="">Add a data source…</option>
-                  {sources.linkable.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  {sources.linkable.map((d) => <option key={d.id} value={d.id}>{d.label || d.name}</option>)}
                 </select>
               )}
             </div>
           )}
+          {copies}
           <div style={_hs22}>
             {tablesLoading && (
               <div style={_hs23}>Loading tables from database...</div>

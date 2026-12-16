@@ -41,7 +41,7 @@ const { colorWidgets } = require('../utils/ai/dress');
 const aiFeedback = require('../utils/ai/feedback');
 const { cleanDraft, runModelChat } = require('../utils/ai/modelAssistant');
 const { runHelpChat } = require('../utils/ai/helpAssistant');
-const { connectionForModel, isFileSource, describeSource, linkedSourcesOf } = require('../utils/modelSources');
+const { connectionForModel, isFileSource, describeSource, linkedSourcesOf, querySourceOf, columnsOf } = require('../utils/modelSources');
 const { outputsOf } = require('../utils/fileShape');
 const wsAccess = require('../utils/workspaceAccess');
 
@@ -475,13 +475,10 @@ router.post('/models/:modelId/model-chat', requireAuth, chatLimiter, async (req,
   if (!draft) return res.status(400).json({ error: 'Pick the tables of the model first' });
 
   // The columns of a table it may add, read like the editor reads them: the
-  // same route rights, through the connection the model's queries use.
-  const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(modelRow.datasource_id);
+  // same route rights, in the source the table comes from.
+  const datasource = querySourceOf(modelRow);
   let conn = null;
-  const getColumns = datasource ? (table) => {
-    conn = conn || connectionForModel(modelRow, datasource);
-    return conn.getColumns(table);
-  } : null;
+  const getColumns = datasource ? (table) => columnsOf(modelRow, table) : null;
   // The tables of imported files, as the model names them: what the
   // assistant may propose to reshape — when the caller can apply such a card
   // (`shapes: true`, the studio's Model tab). Their first rows are readable

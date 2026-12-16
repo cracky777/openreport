@@ -25,6 +25,8 @@ import ConfirmDialog from '../components/ConfirmDialog/ConfirmDialog';
 import Step2DimensionsMeasures from './Step2DimensionsMeasures';
 import Step0Tables from './Step0Tables';
 import FileImportDialog from '../components/FileImportDialog/FileImportDialog';
+import SourceCopies from '../components/SourceCopies/SourceCopies';
+import { DB_TYPE_LABELS } from '../utils/dbTypeLabels';
 import { sourceFiles, tablesOfSource, FILE_IMPORT_ACCEPT } from '../utils/sourceFiles';
 import { buildableSources } from '../utils/workspaceScope';
 import {
@@ -408,26 +410,30 @@ export default function ModelEditor() {
     }
   }, [selectedTables, tableColumns, joins, applyRelationships, columnsUrl]);
 
-  // A model on an imported file can read other files: each is a data source of
-  // its own, linked here — a new file becomes a new source. Their tables join
-  // the list; a new file's come in ticked, the user added it to use it.
+  // A model can read other sources — imported files and databases alike: each
+  // is linked here, and a new file becomes a new source. Their tables join the
+  // list; a new file's come in ticked, the user added it to use it. A
+  // database is read through a copy of the tables the model uses (SourceCopies).
   const addFileRef = useRef(null);
   const [filesToAdd, setFilesToAdd] = useState(null);
-  const [fileSources, setFileSources] = useState([]);
+  const [readableSources, setReadableSources] = useState([]);
   const linked = model?.linked_datasources || [];
-  const canLinkSources = ['manage', 'edit'].includes(model?.access) && sourceFiles(datasource).length > 0;
+  const canLinkSources = ['manage', 'edit'].includes(model?.access);
   useEffect(() => {
     if (!canLinkSources) return undefined;
     let live = true;
     api.get('/datasources').then((res) => {
-      if (live) setFileSources((res.data.datasources || []).filter((d) => sourceFiles(d).length > 0));
+      if (live) setReadableSources(res.data.datasources || []);
     }).catch(() => { /* the picker just stays empty */ });
     return () => { live = false; };
   }, [canLinkSources, linked.length]);
-  // Only the files of the model's workspace (living there or shared into it),
-  // as the server allows.
-  const linkable = buildableSources(fileSources, model?.workspace_id)
+  // Only the sources of the model's workspace (living there or shared into
+  // it), as the server allows.
+  const linkable = buildableSources(readableSources, model?.workspace_id)
     .filter((d) => d.id !== model?.datasource_id && !linked.some((l) => l.id === d.id));
+  const linkableFiles = linkable.filter((d) => sourceFiles(d).length > 0);
+  // The copies panel reads again when the saved tables change: a save makes the copies.
+  const savedTablesKey = (model?.selected_tables || []).join('|');
   const linkedTables = useMemo(() => Object.fromEntries(
     tableInfo.filter((t) => t.sourceId !== model?.datasource_id).map((t) => [t.name, t]),
   ), [tableInfo, model?.datasource_id]);
@@ -1076,8 +1082,10 @@ export default function ModelEditor() {
           filteredTables={filteredTables} selectedTables={selectedTables}
           toggleTable={toggleTable} enterStep1={enterStep1}
           tableInfo={tableInfo}
+          copies={canLinkSources && linked.length > 0 ? <SourceCopies modelId={id} reloadKey={`${linked.length}:${savedTablesKey}`} /> : null}
           sources={canLinkSources ? {
-            own: datasource, linked, linkable,
+            own: datasource, linked,
+            linkable: linkable.map((d) => ({ ...d, label: `${d.name} (${sourceFiles(d).length ? 'file' : DB_TYPE_LABELS[d.db_type] || d.db_type})` })),
             onImportFile: () => addFileRef.current?.click(),
             onLink: (dsId) => linkSource(dsId),
             onUnlink: unlinkSource,
@@ -1186,7 +1194,7 @@ export default function ModelEditor() {
           setSelectedTables={setSelectedTables} tableColumns={tableColumns}
           onDetectRelationships={detectRelationships} detecting={detecting}
           onArrange={() => setTablePositions((prev) => layoutPositions(prev, selectedTables, joins, (t) => (tableColumns[t] || []).length, { all: true }))}
-          addFile={canLinkSources ? { sources: linkable, onImport: () => addFileRef.current?.click(), onPick: linkExisting } : null}
+          addFile={canLinkSources ? { sources: linkableFiles, onImport: () => addFileRef.current?.click(), onPick: linkExisting } : null}
         />
       )}
 

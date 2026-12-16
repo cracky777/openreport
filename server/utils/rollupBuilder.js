@@ -27,7 +27,7 @@ const { prepareGlobalRulesForWidget } = require('./reportFilterRules');
 const { shiftWidgetFiltersForN1 } = require('./comparePeriod');
 const { componentPlanForMeasures, factsForMeasure, effectiveMeasureName } = require('./measureType');
 const { safeParse } = require('../db/modelRow');
-const { modelIdsUsing } = require('./modelSources');
+const { modelIdsUsing, querySourceOf } = require('./modelSources');
 
 // Build-fetch row cap. 0 (default) = uncapped — /query emits no LIMIT for
 // builder requests, because a truncated rollup re-aggregates into silently
@@ -1042,7 +1042,7 @@ async function _buildRollupsForModelInner({ modelId, internalUserId, orgId, log 
   // models have no organization_id → falls back to the passed orgId
   // (null) → no behaviour change.
   orgId = model.organization_id || orgId || null;
-  const datasource = db.prepare('SELECT * FROM datasources WHERE id = ?').get(model.datasource_id);
+  const datasource = querySourceOf(model);
   if (!datasource) throw new Error(`Datasource not found for model: ${modelId}`);
 
   // A file source is served read-only: its rollups can only live in the cache store.

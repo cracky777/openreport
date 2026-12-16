@@ -21,7 +21,8 @@ function removeNow(file) {
 // written in between (it cannot happen with per-import paths, but the check
 // costs one lookup) keeps its file.
 function stillInUse(file) {
-  return !!db.prepare('SELECT 1 FROM datasources WHERE db_name = ?').get(file);
+  return !!db.prepare('SELECT 1 FROM datasources WHERE db_name = ?').get(file)
+    || !!db.prepare('SELECT 1 FROM model_source_copies WHERE file = ?').get(file);
 }
 
 function retryPending() {

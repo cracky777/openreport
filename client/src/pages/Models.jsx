@@ -18,6 +18,7 @@ import { MoveToWorkspaceModal, ShareWithWorkspacesModal } from '../components/Wo
 import { canBuildWithRole, buildableSources } from '../utils/workspaceScope';
 import FileImportDialog from '../components/FileImportDialog/FileImportDialog';
 import { sourceFiles, FILE_IMPORT_ACCEPT } from '../utils/sourceFiles';
+import { DB_TYPE_LABELS } from '../utils/dbTypeLabels';
 
 // Fills the stage slot AppShell gives it; the shell owns the viewport height.
 const _hs0 = { flex: 1, overflow: 'auto', backgroundColor: 'var(--bg-app)' };
@@ -173,16 +174,17 @@ export default function Models() {
     setSearchParams(rest, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  // A model on an imported file can read other files too — sources of their
-  // own, picked here or imported on the spot — and joins tables across them.
+  // A model can read other sources too — imported files and databases, picked
+  // here or imported on the spot — and joins tables across them. A database
+  // among several sources is read through a copy of the tables the model uses.
   const addFileRef = useRef(null);
   const [filesToAdd, setFilesToAdd] = useState(null);
   const [alsoIds, setAlsoIds] = useState([]);
   const isFile = (ds) => sourceFiles(ds).length > 0;
   const chosenSource = sourcesHere.find((d) => d.id === form.datasourceId);
-  const combines = isFile(chosenSource);
+  const combines = !!chosenSource;
   const also = alsoIds.filter((dsId) => dsId !== form.datasourceId);
-  const alsoOffered = sourcesHere.filter((d) => isFile(d) && d.id !== form.datasourceId && !also.includes(d.id));
+  const alsoOffered = sourcesHere.filter((d) => d.id !== form.datasourceId && !also.includes(d.id));
   const nameOf = (dsId) => datasources.find((d) => d.id === dsId)?.name || 'Imported file';
   const handleFileImported = (data) => {
     setFilesToAdd(null);
@@ -388,7 +390,7 @@ export default function Models() {
                     <select aria-label="Also use a data source" value="" style={alsoSelect}
                       onChange={(e) => { const v = e.target.value; if (v) setAlsoIds((ids) => [...ids, v]); }}>
                       <option value="">Add a data source…</option>
-                      {alsoOffered.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      {alsoOffered.map((d) => <option key={d.id} value={d.id}>{`${d.name} (${isFile(d) ? 'file' : DB_TYPE_LABELS[d.db_type] || d.db_type})`}</option>)}
                     </select>
                   )}
                   <button className="btn-hover btn-hover-accent" onClick={() => addFileRef.current?.click()} style={_hs7}>

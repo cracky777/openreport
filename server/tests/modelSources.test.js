@@ -41,14 +41,14 @@ describe('Linking sources to a model', () => {
     expect(got.body.model.linked_datasources).toEqual([{ id: ventes, name: 'ventes', alias: 'ventes' }]);
   });
 
-  test('only imported files combine, each once', async () => {
+  test('files and databases combine, each once', async () => {
     const u = seedUser({ role: 'editor' });
     const file = await importFile(u, 'one.csv');
     const other = await importFile(u, 'two.csv');
     const pg = seedDatasource({ userId: u });
     const model = await modelOn(u, file);
 
-    expect((await link(u, model, pg)).status).toBe(400);
+    expect((await link(u, model, pg)).status).toBe(201);
     expect((await link(u, model, file)).status).toBe(409);
     expect((await link(u, model, other)).status).toBe(201);
     // Its tables not in the model yet (an attempt cut short): taken up again.
@@ -58,7 +58,7 @@ describe('Linking sources to a model', () => {
     db.prepare('UPDATE models SET selected_tables = ? WHERE id = ?').run(JSON.stringify(['two__two']), model);
     expect((await link(u, model, other)).status).toBe(409);
     const onPg = await modelOn(u, pg);
-    expect((await link(u, onPg, other)).status).toBe(400);
+    expect((await link(u, onPg, other)).status).toBe(201);
   });
 
   test('a source the caller cannot read cannot be linked', async () => {

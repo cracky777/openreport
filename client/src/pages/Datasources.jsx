@@ -22,6 +22,7 @@ import { MoveToWorkspaceModal, ShareWithWorkspacesModal } from '../components/Wo
 import { canBuildWithRole } from '../utils/workspaceScope';
 import { isBooks } from '../utils/accountingPack';
 import AccountMappingDialog from '../components/AccountingPack/AccountMappingDialog';
+import { DB_TYPE_LABELS } from '../utils/dbTypeLabels';
 
 // Fills the stage slot AppShell gives it; the shell owns the viewport height.
 const _hs0 = { flex: 1, overflow: 'auto', backgroundColor: 'var(--bg-app)' };
@@ -52,20 +53,6 @@ const _hs11 = { fontWeight: 600, color: 'var(--text-primary)', fontSize: 15 };
 const _hs12 = { fontSize: 13, color: 'var(--text-muted)', marginTop: 2 };
 const _hs13 = { display: 'flex', alignItems: 'center', gap: 6 };
 
-const DB_TYPE_LABELS = {
-  postgres: 'PostgreSQL',
-  azure_postgres: 'Azure PostgreSQL',
-  redshift: 'Amazon Redshift',
-  mysql: 'MySQL',
-  oracle: 'Oracle',
-  clickhouse: 'ClickHouse',
-  databricks: 'Databricks',
-  azure_sql: 'Azure SQL Database',
-  mssql: 'SQL Server',
-  snowflake: 'Snowflake',
-  bigquery: 'Google BigQuery',
-  duckdb: 'DuckDB',
-};
 
 export default function Datasources() {
   const navigate = useNavigate();

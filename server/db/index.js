@@ -154,6 +154,24 @@ safeMigrate(`CREATE TABLE IF NOT EXISTS model_datasources (
   FOREIGN KEY (datasource_id) REFERENCES datasources(id) ON DELETE CASCADE
 )`);
 safeMigrate('CREATE INDEX IF NOT EXISTS idx_model_datasources_ds ON model_datasources(datasource_id)');
+// A model combining sources reads a database through a copy of the tables it
+// uses, kept in a DuckDB file of its own (utils/sourceCopies.js).
+safeMigrate(`CREATE TABLE IF NOT EXISTS model_source_copies (
+  model_id TEXT NOT NULL,
+  datasource_id TEXT NOT NULL,
+  file TEXT,
+  tables TEXT NOT NULL DEFAULT '[]',
+  row_counts TEXT NOT NULL DEFAULT '{}',
+  truncated TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'pending',
+  error TEXT,
+  built_at TEXT,
+  PRIMARY KEY (model_id, datasource_id),
+  FOREIGN KEY (model_id) REFERENCES models(id) ON DELETE CASCADE,
+  FOREIGN KEY (datasource_id) REFERENCES datasources(id) ON DELETE CASCADE
+)`);
+// How often those copies are made again: manual, hourly, daily or weekly.
+safeMigrate("ALTER TABLE models ADD COLUMN copy_refresh TEXT NOT NULL DEFAULT 'daily'");
 // A retired DuckDB file Windows would not let go of yet (utils/duckdbFiles.js).
 safeMigrate(`CREATE TABLE IF NOT EXISTS pending_file_deletions (
   path TEXT PRIMARY KEY,

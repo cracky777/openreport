@@ -1,11 +1,13 @@
 // The sources a model reads. Its own (models.datasource_id) serves the tables
 // named plainly; each LINKED source serves tables named `alias__table`, so two
 // files that both hold a Feuil1 sheet never collide and nothing existing is
-// renamed. Only imported files can be combined: they are DuckDB files, opened
-// read-only by as many instances as needed, and one model instance attaches
-// them all (utils/dbConnector.js combinedDuckDB).
+// renamed. A model combining sources runs its queries on one DuckDB instance
+// attaching a file per source (utils/dbConnector.js combinedDuckDB): an
+// imported file as it is, a database through a copy of the tables the model
+// uses (utils/sourceCopies.js).
 const db = require('../db');
-const { createModelConnection } = require('./dbConnector');
+const { createConnection, createModelConnection } = require('./dbConnector');
+const sourceCopies = require('./sourceCopies');
 
 const isFileSource = (ds) => !!ds && ds.db_type === 'duckdb' && String(ds.extra_config || '').includes('sourceFile');
 
@@ -60,10 +62,102 @@ function sourceIdsOf(model) {
   return [model.datasource_id, ...linkedSourcesOf(model.id).map((l) => l.datasource_id)];
 }
 
-// The connection a model's queries run on: its source's own, or — when it
-// links other files — one instance over all of them.
-function connectionForModel(model, datasource) {
-  return createModelConnection(datasource, linkedSourcesOf(model.id));
+const isCombined = (model) => linkedSourcesOf(model.id).length > 0;
+
+function selectedTablesOf(model) {
+  const raw = model.selected_tables;
+  if (Array.isArray(raw)) return raw;
+  try { return JSON.parse(raw || '[]') || []; } catch { return []; }
 }
 
-module.exports = { isFileSource, describeSource, linkedSourcesOf, modelIdsUsing, aliasFor, sourceIdsOf, connectionForModel };
+const sourceRow = (id) => db.prepare('SELECT * FROM datasources WHERE id = ?').get(id);
+
+// Each source of a combined model, with the tables of it the model uses
+// (named as in the source) and the prefix its tables carry in the model.
+// `extra` adds model table names a caller is about to read, not saved yet.
+function sourcePlan(model, extra = []) {
+  const linked = linkedSourcesOf(model.id);
+  const wanted = [...new Set([...selectedTablesOf(model), ...extra.filter(Boolean)])];
+  const linkOf = (name) => linked.find((l) => name.startsWith(`${l.alias}__`));
+  const plan = [{ source: sourceRow(model.datasource_id), prefix: '', tables: wanted.filter((t) => !linkOf(t)) }];
+  for (const l of linked) {
+    const prefix = `${l.alias}__`;
+    plan.push({ source: sourceRow(l.datasource_id), prefix, alias: l.alias, tables: wanted.filter((t) => t.startsWith(prefix)).map((t) => t.slice(prefix.length)) });
+  }
+  return plan.filter((p) => p.source);
+}
+
+// The files the model's instance attaches: an imported file as it is, a
+// database's copy — made first when it lacks a table. A database the model
+// takes nothing from yet attaches nothing.
+async function partsFor(model, extra = []) {
+  const parts = [];
+  for (const p of sourcePlan(model, extra)) {
+    if (isFileSource(p.source)) { parts.push({ prefix: p.prefix, file: p.source.db_name }); continue; }
+    if (!p.tables.length) continue;
+    const have = sourceCopies.copyRow(model.id, p.source.id);
+    const tables = [...new Set([...(have?.tables || []), ...p.tables])];
+    let copy;
+    try {
+      copy = await sourceCopies.buildCopy(model.id, p.source, tables);
+    } catch (err) {
+      // A failed refresh leaves the last copy serving, when it has the tables.
+      if (have?.file && p.tables.every((t) => have.tables.includes(t))) copy = have;
+      else throw new Error(`The copy of ${p.source.name} could not be made: ${err.message}`);
+    }
+    parts.push({ prefix: p.prefix, file: copy.file, allSchemas: true });
+  }
+  return parts;
+}
+
+// The source row the model's SQL is written for. A combined model runs on
+// DuckDB whatever its own source is: its dialect is DuckDB's.
+function querySourceOf(model) {
+  const ds = sourceRow(model.datasource_id);
+  if (!ds || isFileSource(ds) || !isCombined(model)) return ds;
+  return { ...ds, db_type: 'duckdb' };
+}
+
+// The connection a model's queries run on: its source's own, or — when it
+// combines sources — one instance over all of them. `opts.tables` names model
+// tables about to be read that the saved model may not hold yet.
+function connectionForModel(model, datasource, opts = {}) {
+  if (!isCombined(model)) return createConnection(datasource || sourceRow(model.datasource_id));
+  return createModelConnection(() => partsFor(model, opts.tables || []));
+}
+
+// The tables a model can pick from, read in each source itself: a database
+// lists all of its tables, copied or not. [{ name, table, sourceId, sourceName }]
+async function tablesOf(model) {
+  if (!isCombined(model)) {
+    const own = sourceRow(model.datasource_id);
+    return (await createConnection(own).getTables()).map((name) => ({ name, table: name, sourceId: own.id, sourceName: own.name }));
+  }
+  const out = [];
+  for (const p of sourcePlan(model)) {
+    for (const table of await createConnection(p.source).getTables()) {
+      out.push({ name: p.prefix + table, table, sourceId: p.source.id, sourceName: p.source.name });
+    }
+  }
+  return out;
+}
+
+// The columns of a model table, read where it lives — a database's table
+// before any copy of it exists.
+function columnsOf(model, name) {
+  if (!isCombined(model)) return createConnection(sourceRow(model.datasource_id)).getColumns(name);
+  const link = linkedSourcesOf(model.id).find((l) => String(name).startsWith(`${l.alias}__`));
+  const source = sourceRow(link ? link.datasource_id : model.datasource_id);
+  return createConnection(source).getColumns(link ? name.slice(link.alias.length + 2) : name);
+}
+
+// Make the copies a combined model needs now, rather than at its first query.
+function prepareCopies(model) {
+  if (!isCombined(model)) return Promise.resolve([]);
+  return partsFor(model);
+}
+
+module.exports = {
+  isFileSource, describeSource, linkedSourcesOf, modelIdsUsing, aliasFor, sourceIdsOf,
+  isCombined, sourcePlan, querySourceOf, connectionForModel, prepareCopies, tablesOf, columnsOf,
+};

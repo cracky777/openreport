@@ -325,5 +325,8 @@ app.listen(PORT, '0.0.0.0', () => {
   catch (err) { console.warn('[cacheScheduler] boot failed:', err.message); }
   try { alertRunner.bootRegisterAll(); }
   catch (err) { console.warn('[alertRunner] boot failed:', err.message); }
+  // Copies of databases read by models combining sources, made again on time.
+  try { require('./utils/copyScheduler').start(); }
+  catch (err) { console.warn('[copyScheduler] boot failed:', err.message); }
   require('./utils/telemetry').start();
 });

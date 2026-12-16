@@ -86,8 +86,8 @@ function servedDuckDB(dbName) {
   return _duckdbPromises.get(dbPath);
 }
 
-// A model reading several imported files: an in-memory instance attaching
-// each file read-only — which DuckDB allows next to the sources' own instances
+// A model reading several sources: an in-memory instance attaching each file
+// — an imported one, or the copy of a database (utils/sourceCopies.js) — read-only — which DuckDB allows next to the sources' own instances
 // — under an internal name, and one view per table: the model's own source's
 // tables under their names, a linked source's as `alias__table`. One
 // identifier per table, so a sheet called Feuil1 in two files never makes an
@@ -97,26 +97,33 @@ function servedDuckDB(dbName) {
 // closeDuckDBFile retires the old one.
 const _combined = new Map(); // key → { paths, promise }
 
-function combinedDuckDB(ownName, linked) {
-  const files = [
-    { prefix: '', file: assertDuckDBPath(ownName) },
-    ...linked.map((l) => ({ prefix: `${l.alias}__`, file: assertDuckDBPath(l.db_name) })),
-  ];
-  const key = JSON.stringify(files.map((f) => [f.prefix, f.file]));
+function combinedDuckDB(parts) {
+  // An imported file shows its main schema only (fileShape.js keeps a table as
+  // imported in `raw`, out of the models' sight); a database's copy shows them all.
+  const files = parts.map((p) => ({ prefix: p.prefix || '', file: assertDuckDBPath(p.file), allSchemas: !!p.allSchemas }));
+  const key = JSON.stringify(files.map((f) => [f.prefix, f.file, f.allSchemas]));
   if (!_combined.has(key)) {
     const duckdb = require('duckdb-async');
     const q = (ident) => `"${String(ident).replace(/"/g, '""')}"`;
     const promise = duckdb.Database.create(':memory:').then(async (db) => {
       try {
-        for (const [i, { prefix, file }] of files.entries()) {
+        for (const [i, { prefix, file, allSchemas }] of files.entries()) {
           // Aliases are made identifiers (utils/modelSources.js); checked again
           // here, where they become part of view names.
           if (prefix && !/^[a-z][a-z0-9_]*__$/.test(prefix)) throw new Error(`Invalid source alias: ${prefix}`);
           const catalog = `__src${i}`;
           await db.run(`ATTACH '${file.split(path.sep).join('/').replace(/'/g, "''")}' AS ${catalog} (READ_ONLY)`);
-          const tables = await db.all(`SELECT table_name FROM duckdb_tables() WHERE database_name = '${catalog}' AND schema_name = 'main'`);
-          for (const { table_name: t } of tables) {
-            await db.run(`CREATE VIEW main.${q(prefix + t)} AS SELECT * FROM ${catalog}.main.${q(t)}`);
+          const tables = await db.all(`SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = '${catalog}'${allSchemas ? '' : " AND schema_name = 'main'"}`);
+          for (const { schema_name: s, table_name: t } of tables) {
+            // A table of the main schema is `prefix + table`; one of another
+            // schema (a database's copy: utils/sourceCopies.js) is
+            // `prefix + schema`.`table`, which is how the model names it.
+            if (s === 'main') {
+              await db.run(`CREATE VIEW main.${q(prefix + t)} AS SELECT * FROM ${catalog}.${q(s)}.${q(t)}`);
+            } else {
+              await db.run(`CREATE SCHEMA IF NOT EXISTS ${q(prefix + s)}`);
+              await db.run(`CREATE VIEW ${q(prefix + s)}.${q(t)} AS SELECT * FROM ${catalog}.${q(s)}.${q(t)}`);
+            }
           }
         }
         await db.run('SET enable_external_access=false');
@@ -132,11 +139,11 @@ function combinedDuckDB(ownName, linked) {
   return _combined.get(key).promise;
 }
 
-// The connector of a model that links other files; the plain source
-// connector when it links none.
-function createModelConnection(datasource, linked) {
-  if (!linked || !linked.length) return createConnection(datasource);
-  return duckDbConnector(() => combinedDuckDB(datasource.db_name, linked));
+// The connector of a model combining sources: `getParts` resolves the files
+// ([{ prefix, file }]) when a query first needs them — a database's copy may
+// have to be made first.
+function createModelConnection(getParts) {
+  return duckDbConnector(async () => combinedDuckDB(await getParts()), { allSchemas: true });
 }
 
 async function closeAllDuckDB(log = () => {}) {
@@ -1035,7 +1042,10 @@ function buildConnector(datasource) {
 // A connector over a DuckDB instance: a source's own (servedDuckDB) or a
 // model's combining several files (combinedDuckDB). Either way its tables are
 // the relations of its main schema, named with one identifier.
-function duckDbConnector(getDb) {
+// `allSchemas`: list the tables of every schema as `schema.table` — a model's
+// instance, where a database's copy keeps its schemas. A served file lists
+// its main schema only.
+function duckDbConnector(getDb, { allSchemas = false } = {}) {
   // Convert BigInt to Number and Date to ISO string in all results
   const convertValues = (rows) => rows.map((r) => {
     const obj = {};
@@ -1075,17 +1085,20 @@ function duckDbConnector(getDb) {
     getTables: async () => {
       const db = await getDb();
       const rows = await db.all(`
-        SELECT table_name FROM information_schema.tables
-        WHERE table_catalog = current_database() AND table_schema = 'main'
-        ORDER BY table_name`);
-      return rows.map((r) => r.table_name);
+        SELECT table_schema, table_name FROM information_schema.tables
+        WHERE table_catalog = current_database() AND ${allSchemas ? "table_schema NOT IN ('information_schema', 'pg_catalog')" : "table_schema = 'main'"}
+        ORDER BY table_schema <> 'main', table_schema, table_name`);
+      return rows.map((r) => (r.table_schema === 'main' ? r.table_name : `${r.table_schema}.${r.table_name}`));
     },
     getColumns: async (tableName) => {
       const db = await getDb();
+      // "schema.table" names a table of another schema (a database's copy).
+      const dot = allSchemas ? String(tableName).indexOf('.') : -1;
+      const [schema, table] = dot > 0 ? [tableName.slice(0, dot), tableName.slice(dot + 1)] : ['main', tableName];
       const rows = await db.all(`
         SELECT column_name, data_type, is_nullable FROM information_schema.columns
-        WHERE table_catalog = current_database() AND table_schema = 'main' AND table_name = ?
-        ORDER BY ordinal_position`, tableName);
+        WHERE table_catalog = current_database() AND table_schema = ? AND table_name = ?
+        ORDER BY ordinal_position`, schema, table);
       return convertValues(rows);
     },
     getForeignKeys: async () => {
