@@ -17,6 +17,7 @@
 
 const providers = require('./providers');
 const { helpTopics, readHelp, roleRule } = require('./help');
+const { memoryKit } = require('./memoryTools');
 const domains = require('./domains');
 const { MAX_DESCRIPTION } = require('../glossary');
 const { validateShape, describeShape, outputsOf } = require('../fileShape');
@@ -427,8 +428,10 @@ async function runModelChat({ config, modelName, draft, messages, getColumns, fi
   ];
   // The data catalog, when linked: where the SAVED model's fields come from.
   const catalog = await openMetadataKit(catalogScope || {}, deps);
-  toolset.push(...catalog.tools);
-  const system = buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables, canSample, report, role }).concat(catalog.lines.map((l) => `\n${l}`).join(''));
+  // The user's earlier conversations, with this assistant and the others.
+  const memory = memoryKit(deps.recall);
+  toolset.push(...catalog.tools, ...memory.tools);
+  const system = buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables, canSample, report, role }).concat([...catalog.lines, ...memory.lines].map((l) => `\n${l}`).join(''));
   let repaired = false;
   let proposal = null;
   // One repair round, whichever card it was: the errors go back once.
@@ -445,6 +448,7 @@ async function runModelChat({ config, modelName, draft, messages, getColumns, fi
     if (call.argsError) result = { error: call.argsError };
     else if (call.name === 'read_help' && topics.length) result = readHelp(call.args && call.args.topics);
     else if (catalog.handles(call.name)) result = await catalog.execute(call);
+    else if (memory.handles(call.name)) result = await memory.execute(call);
     else if (call.name === 'read_table_columns' && canReadColumns) result = await readTableColumns(call.args && call.args.tables, draft, getColumns);
     else if (call.name === 'read_table_sample' && canSample) result = await readTableSample(call.args, draft, fileTables, getSample);
     else if (call.name === 'propose_model_changes') result = settle(validateModelProposal(call.args, draft), 'propose_model_changes');

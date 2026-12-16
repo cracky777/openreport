@@ -498,7 +498,7 @@ describe('POST /api/ai/reports/:id/chat', () => {
       .mockResolvedValueOnce(say('No data access.'));
     await chat(owner);
     // The owner of the workspace is its admin, hence the second tool.
-    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name).filter((n) => n !== 'read_help'))
+    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name).filter((n) => n !== 'read_help' && n !== 'recall_conversations'))
       .toEqual(['propose_widgets', 'propose_design_changes', 'propose_custom_visual', 'propose_action', 'ask_user']);
     expect(queryCached).not.toHaveBeenCalled();
   });

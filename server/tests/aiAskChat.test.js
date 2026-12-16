@@ -132,7 +132,7 @@ describe('POST /api/ai/models/:id/chat', () => {
     await chat(owner);
     const { tools } = providers.chat.mock.calls[0][0];
     // read_help comes with the user guide (help.md), when there is one.
-    expect(tools.map((t) => t.name).filter((n) => n !== 'read_help')).toEqual(['query_cached_data', 'propose_widgets', 'propose_report', 'propose_action', 'ask_user']);
+    expect(tools.map((t) => t.name).filter((n) => n !== 'read_help' && n !== 'recall_conversations')).toEqual(['query_cached_data', 'propose_widgets', 'propose_report', 'propose_action', 'ask_user']);
     const item = tools[1].parameters.properties.widgets.items;
     expect(Object.keys(item.properties)).toEqual(['type', 'subType', 'title', 'fieldNames', 'fieldDecimals', 'answers', 'topN', 'bottomN', 'rankBy', 'filters', 'timePeriod', 'drill', 'sort', 'limit', 'binding', 'rationale', 'dataLabels', 'highlight']);
   });
@@ -141,7 +141,7 @@ describe('POST /api/ai/models/:id/chat', () => {
     setAiConfig({ dataSharing: 'schema' });
     providers.chat.mockResolvedValueOnce(say('ok'));
     await chat(owner);
-    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name).filter((n) => n !== 'read_help')).toEqual(['propose_widgets', 'propose_report', 'propose_action', 'ask_user']);
+    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name).filter((n) => n !== 'read_help' && n !== 'recall_conversations')).toEqual(['propose_widgets', 'propose_report', 'propose_action', 'ask_user']);
   });
 
   // Asked to change the joins, it cannot: it points to the model assistant —

@@ -12,7 +12,7 @@ export const CHAPTERS = [
   { id: 'share', title: 'Read and share', blurb: 'Open a report, export it, share it with a link or on a website.', topics: ['viewer', 'export', 'sharing'] },
   { id: 'automate', title: 'Automate', blurb: 'Refresh on a schedule, get alerted, script with the API.', topics: ['schedules', 'alerts', 'api-tokens'] },
   { id: 'admin', title: 'Administration', blurb: 'Users, settings and the instance as a whole.', topics: ['admin'] },
-  { id: 'ai', title: 'The AI assistant', blurb: 'Optional: ask instead of clicking. Everything above works without it.', topics: ['ai-access', 'ai-editor', 'ask', 'chat-mode'], ai: true },
+  { id: 'ai', title: 'The AI assistant', blurb: 'Optional: ask instead of clicking. Everything above works without it.', topics: ['ai-access', 'ai-editor', 'ask', 'ai-history', 'chat-mode'], ai: true },
 ];
 
 /**

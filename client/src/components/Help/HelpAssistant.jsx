@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TbArrowUp, TbPlayerStopFilled, TbX, TbPlus, TbSettings } from 'react-icons/tb';
 import RobotHead from '../RobotHead';
 import api from '../../utils/api';
+import { useConversationHistory, useConversationRef } from '../../hooks/useConversationHistory';
+import ConversationHistory from '../AiPanel/ConversationHistory';
 import { useAiChat } from '../../hooks/useAiChat';
 import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { useAuth } from '../../hooks/useAuth';
@@ -41,7 +43,13 @@ export default function HelpAssistant({ compact, open = true, onClose, status, o
   const [draft, setDraft] = useState('');
   const threadRef = useRef(null);
   const inputRef = useRef(null);
-  const { messages, loading, send, cancel, reset, setOutcome } = useAiChat('/ai/help/chat');
+  const conversationRef = useConversationRef();
+  const chat = useAiChat('/ai/help/chat', undefined, undefined, { conversationRef });
+  const { messages, loading, send, cancel, setOutcome } = chat;
+  // Kept for the user on the server: it opens where they left it, and
+  // "New conversation" files it in the history (useConversationHistory).
+  const history = useConversationHistory({ surface: 'help', contextId: null, chats: { main: chat }, conversationRef, enabled: true });
+  const reset = history.startNew;
 
   useEffect(() => {
     const el = threadRef.current;
@@ -78,6 +86,7 @@ export default function HelpAssistant({ compact, open = true, onClose, status, o
         {status?.source === 'personal' && (
           <button style={iconBtn} onClick={() => setEditingProvider((v) => !v)} title="Your AI provider" aria-label="Your AI provider"><TbSettings size={16} /></button>
         )}
+        <ConversationHistory history={history} btnStyle={iconBtn} />
         <button style={iconBtn} onClick={reset} disabled={!messages.length} title="New conversation" aria-label="New conversation"><TbPlus size={16} /></button>
         {onClose && <button style={iconBtn} onClick={onClose} title="Close" aria-label="Close assistant"><TbX size={16} /></button>}
       </header>

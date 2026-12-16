@@ -12,6 +12,7 @@ const { queryCached, queryLive } = require('./cachedQuery');
 const { sharesCachedData } = require('../settingsHelper');
 const { dimensionCardinality } = require('./cardinality');
 const { helpTopics, readHelp } = require('./help');
+const { memoryKit } = require('./memoryTools');
 const { validateWidgetsProposal, validateDesignProposal, validateVisualProposal } = require('./validateProposal');
 const { layoutNew, pageHeightOf, fillPage, COMPOSITIONS } = require('./arrangeLayout');
 const { validateActionProposal, actionsFor } = require('./actions');
@@ -419,6 +420,8 @@ async function runChat({ config, user, orgId, report, effective, messages: given
   // "How do I…?" is asked in every mode: the user guide is one tool away.
   const topics = helpTopics();
   const helpTool = topics.length ? tools.helpToolFor(topics) : null;
+  // The user's earlier conversations, with this assistant and the others.
+  const memory = review ? memoryKit(null) : memoryKit(deps.recall);
   // The data catalog, when the admin linked one: where a field comes from.
   const catalog = review ? await openMetadataKit({}) : await openMetadataKit({
     om: openMetadata,
@@ -432,6 +435,7 @@ async function runChat({ config, user, orgId, report, effective, messages: given
     ...proposalTools,
     ...(helpTool ? [helpTool] : []),
     ...catalog.tools,
+    ...memory.tools,
   ];
   const otherMode = new Set(ask ? ['propose_design_changes', 'propose_report_changes'] : (wholeReport ? [] : ['propose_report', 'propose_report_changes']));
   const coverage = (deps.getCoverage || getCoverage)({ modelId: report.model_id, orgId });
@@ -472,7 +476,7 @@ async function runChat({ config, user, orgId, report, effective, messages: given
     assets,
     talk: talk && mode === 'ask',
     baseMaps,
-  }).concat(catalog.lines.map((l) => `\n${l}`).join(''));
+  }).concat([...catalog.lines, ...memory.lines].map((l) => `\n${l}`).join(''));
   const page = { width: pageContext.pageWidth, height: pageContext.pageHeight };
 
   // The turn's state, shared with the tool handler below: one repair round; a
@@ -500,6 +504,8 @@ async function runChat({ config, user, orgId, report, effective, messages: given
       result = readHelp(call.args && call.args.topics);
     } else if (catalog.handles(call.name)) {
       result = await catalog.execute(call);
+    } else if (memory.handles(call.name)) {
+      result = await memory.execute(call);
     } else if ((call.name === 'query_cached_data' && canQueryData && !readsLive) || (call.name === 'query_data' && readsLive)) {
       // The figures an answer defines are read before they are drawn:
       // compiled here like those of propose_widgets, never the model's SQL.

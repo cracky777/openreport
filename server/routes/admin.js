@@ -500,6 +500,19 @@ router.put('/settings/support-email', requireAdmin, (req, res) => {
   }
 });
 
+// How long the assistants' conversations are kept after their last message
+// (utils/ai/conversations.js). The admin sets the duration; no one but each
+// user reads their own conversations.
+router.get('/settings/ai-history', requireAdmin, (req, res) => {
+  const c = require('../utils/ai/conversations');
+  res.json({ days: c.historyDays(), min: c.HISTORY_DAYS_MIN, max: c.HISTORY_DAYS_MAX });
+});
+router.put('/settings/ai-history', requireAdmin, (req, res) => {
+  const n = Number((req.body || {}).days);
+  if (!Number.isFinite(n)) return res.status(400).json({ error: 'days must be a number' });
+  res.json({ days: require('../utils/ai/conversations').setHistoryDays(n) });
+});
+
 router.put('/settings/query-timeout', requireAdmin, (req, res) => {
   const { queryTimeoutMs } = req.body || {};
   const n = Number(queryTimeoutMs);

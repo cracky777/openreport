@@ -10,6 +10,8 @@ import AssistantStrip from '../Ask/AssistantStrip';
 import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { useIsCompact } from '../../hooks/useMediaQuery';
 import { studioThreadKey } from '../../utils/studioThread';
+import { useConversationHistory, useConversationRef } from '../../hooks/useConversationHistory';
+import ConversationHistory from './ConversationHistory';
 import { useAiChat } from '../../hooks/useAiChat';
 import { useModelAssistant } from '../../hooks/useModelAssistant';
 import ProposalCard from './ProposalCard';
@@ -213,7 +215,10 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
   const draggingFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
   // The studio keeps its thread for the tab: back from the editor, it is still there.
   const keep = studio && reportId ? studioThreadKey(reportId) : undefined;
-  const report = useAiChat(`/ai/reports/${reportId}/chat`, getExtraBody, keep);
+  // Kept for the user on the server too: it opens where they left it, and
+  // "New conversation" files it in the history (useConversationHistory).
+  const conversationRef = useConversationRef();
+  const report = useAiChat(`/ai/reports/${reportId}/chat`, getExtraBody, keep, { conversationRef });
   // The model assistant, in the same conversation: studio only, for who may change the model.
   const withModel = studio && modelEditable && !!modelId;
   // Data files dropped in the middle of the conversation (Jonathan: the card
@@ -227,7 +232,11 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
     if (!withModel) { toast('Data files join the model from the assistant of a report you can edit'); return; }
     setDroppedFiles((prev) => [...prev, { key: Date.now(), files: data }]);
   };
-  const modelChat = useModelAssistant({ modelId: withModel ? modelId : null, onModelChanged, keepKey: keep && `${keep}.model` });
+  const modelChat = useModelAssistant({ modelId: withModel ? modelId : null, onModelChanged, keepKey: keep && `${keep}.model`, conversationRef });
+  const history = useConversationHistory({
+    surface: studio ? 'studio' : 'editor', contextId: reportId,
+    chats: { main: report, model: withModel ? modelChat : null }, conversationRef, enabled: !!reportId,
+  });
   const [draft, setDraft] = useState('');
   const [toModel, setToModel] = useState(false);
   // The instance has no provider: the user brings their own, first thing in
@@ -331,7 +340,7 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
   // The studio's one-click whole report: a button, which no reading of the
   // words can turn into a single visual (the server refuses anything else).
   const buildReport = () => submit('Build the full report on this model', { intent: 'report' });
-  const reset = () => { report.reset(); modelChat.reset(); };
+  const reset = () => { history.startNew(); };
 
   // A request described before the report existed (the empty Reports stage) is
   // asked right away: the user already pressed the button that says so. Until a
@@ -467,6 +476,7 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
           {(status.source === 'personal' || (!reportId && !!status.personal)) && (
             <button style={iconBtn} onClick={() => setEditingProvider((v) => !v)} title="Your AI provider" aria-label="Your AI provider"><TbSettings size={13} /></button>
           )}
+          <ConversationHistory history={history} btnStyle={iconBtn} size={13} />
           {thread.length > 0 && (
             <button style={iconBtn} onClick={reset} title="New conversation" aria-label="New conversation"><TbRefresh size={13} /></button>
           )}

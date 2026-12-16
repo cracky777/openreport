@@ -204,7 +204,7 @@ describe('POST /api/ai/models/:id/model-chat', () => {
     const { system, tools } = providers.chat.mock.calls[0][0];
     expect(system).toContain('- customers: id integer, name text D, country text');
     expect(system).toContain('amount numeric M:sum');
-    expect(tools.map((t) => t.name).filter((n) => n !== 'read_help')).toEqual(['propose_model_changes']);
+    expect(tools.map((t) => t.name).filter((n) => n !== 'read_help' && n !== 'recall_conversations')).toEqual(['propose_model_changes']);
     expect(res.body.proposals[0]).toMatchObject({ kind: 'model', joins: [{ from_table: 'orders', to_table: 'customers' }] });
     expect(JSON.parse(db.prepare('SELECT joins FROM models WHERE id = ?').get(model).joins)).toEqual([]);
   });

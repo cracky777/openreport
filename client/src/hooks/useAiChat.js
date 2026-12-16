@@ -44,9 +44,13 @@ function keptThread(key) {
  * @param {string} url            the chat route: a report's (editor) or a model's (Ask)
  * @param {function} getExtraBody what this surface sends along with the conversation
  * @param {string} [keepKey]      keeps the thread in the tab's session storage under this key
- * @returns `send` resolves to the assistant's turn (false when it failed); every turn carries `at`
+ * @param {{ conversationRef?: { current: string|null } }} [opts] the id of the conversation as
+ *        kept on the server (useConversationHistory): sent along, so the assistant's look back
+ *        through the user's conversations leaves this one out
+ * @returns `send` resolves to the assistant's turn (false when it failed); every turn carries `at`;
+ *          `replace(messages)` puts a conversation picked from the history in place
  */
-export function useAiChat(url, getExtraBody, keepKey) {
+export function useAiChat(url, getExtraBody, keepKey, { conversationRef } = {}) {
   const [messages, setMessages] = useState(() => keptThread(keepKey));
   useEffect(() => {
     if (!keepKey) return;
@@ -72,6 +76,7 @@ export function useAiChat(url, getExtraBody, keepKey) {
       const res = await api.post(url, {
         messages: next.slice(-MAX_SENT_MESSAGES).map(toWire),
         ...(getExtraBody ? getExtraBody() : {}),
+        ...(conversationRef?.current ? { conversationId: conversationRef.current } : {}),
         ...body,
         ...(review ? { images, review: true } : {}),
       }, { signal: controller.signal });
@@ -89,7 +94,7 @@ export function useAiChat(url, getExtraBody, keepKey) {
       setLoading(false);
       abortRef.current = null;
     }
-  }, [messages, loading, url, getExtraBody]);
+  }, [messages, loading, url, getExtraBody, conversationRef]);
 
   // `extra`: what the surface wants to keep on the message along with the outcome (where it was added).
   const setOutcome = useCallback((msgIdx, proposalIdx, outcome, extra) => {
@@ -103,6 +108,7 @@ export function useAiChat(url, getExtraBody, keepKey) {
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);
   const reset = useCallback(() => { abortRef.current?.abort(); setMessages([]); }, []);
+  const replace = useCallback((list) => { abortRef.current?.abort(); setMessages(Array.isArray(list) ? list : []); }, []);
 
-  return { messages, loading, send, cancel, reset, setOutcome, mark };
+  return { messages, loading, send, cancel, reset, replace, setOutcome, mark };
 }

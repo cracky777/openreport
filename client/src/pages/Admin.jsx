@@ -6,6 +6,7 @@ import { toast } from '../components/Toast/toast';
 import { TbShield, TbEdit, TbEye, TbUserPlus, TbKey, TbExternalLink, TbClock, TbUsersGroup, TbChevronDown, TbChevronRight, TbBell, TbPlayerPause, TbPlayerPlay, TbActivity, TbUsers, TbSettings, TbPlugConnected, TbStack2 } from 'react-icons/tb';
 import RobotHead from '../components/RobotHead';
 import AiSettingsSection from './admin/AiSettingsSection';
+import AiHistorySection from './admin/AiHistorySection';
 import InventorySection from './admin/InventorySection';
 import TelemetrySection from './admin/TelemetrySection';
 import { ICON_SIZE } from '../components/actionIcons';
@@ -415,7 +416,7 @@ export default function Admin() {
         {tab === 'alerts' && <AlertsSection />}
         {tab === 'usage' && <UsageSection />}
         {tab === 'api' && <ApiTokensSection />}
-        {tab === 'ai' && <AiSettingsSection />}
+        {tab === 'ai' && <><AiSettingsSection /><AiHistorySection /></>}
       </main>
     </div>
   );

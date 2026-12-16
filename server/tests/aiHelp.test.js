@@ -90,7 +90,7 @@ describe('the help assistant', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ reply: '1. Open the report from Reports.', proposals: [] });
     const first = providers.chat.mock.calls[0][0];
-    expect(first.tools.map((t) => t.name)).toEqual(['read_help']);
+    expect(first.tools.map((t) => t.name)).toEqual(['read_help', 'recall_conversations']);
     expect(first.system).toContain('app role is viewer');
     const result = providers.chat.mock.calls[1][0].messages.find((m) => m.role === 'tool');
     expect(JSON.parse(result.content).help).toMatch(/## viewer/);
@@ -114,7 +114,7 @@ describe('the help assistant', () => {
       .send({ messages: [{ role: 'user', text: 'Comment créer une connexion ?' }] });
     expect(res.body.proposals).toEqual([{ kind: 'action', action: 'connect_database', summary: 'Open the connection form.', request: '' }]);
     const first = providers.chat.mock.calls[0][0];
-    expect(first.tools.map((t) => t.name)).toEqual(['read_help', 'propose_action']);
+    expect(first.tools.map((t) => t.name)).toEqual(['read_help', 'propose_action', 'recall_conversations']);
     expect(first.tools[1].parameters.properties.action.enum).toEqual(['connect_database', 'import_file', 'build_model']);
     expect(first.system).toMatch(/never in the chat/);
   });
@@ -125,7 +125,7 @@ describe('the help assistant', () => {
       .mockResolvedValueOnce(say('Ask an editor to import it.'));
     const res = await ask([{ role: 'user', text: 'Import my file' }]);
     expect(res.body).toEqual({ reply: 'Ask an editor to import it.', proposals: [] });
-    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name)).toEqual(['read_help']);
+    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name)).toEqual(['read_help', 'recall_conversations']);
   });
 
   test('closed to whoever has no assistant, and a malformed conversation is refused', async () => {

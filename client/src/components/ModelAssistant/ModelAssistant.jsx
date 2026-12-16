@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TbArrowUp, TbPlayerStopFilled, TbChevronsRight, TbPlus, TbSettings } from 'react-icons/tb';
 import RobotHead from '../RobotHead';
+import { useConversationHistory, useConversationRef } from '../../hooks/useConversationHistory';
+import ConversationHistory from '../AiPanel/ConversationHistory';
 import { useAiChat } from '../../hooks/useAiChat';
 import AssistantText from '../AiPanel/AssistantText';
 import LineageCard from '../AiPanel/LineageCard';
@@ -30,7 +32,13 @@ const SUGGESTIONS = [
  */
 export default function ModelAssistant({ open, onClose, top, modelId, getDraft, onApply, status, onStatusChange, initialRequest = '', sendInitial = false }) {
   const getExtraBody = useCallback(() => ({ draft: getDraft() }), [getDraft]);
-  const { messages, loading, send, cancel, reset, setOutcome } = useAiChat(`/ai/models/${modelId}/model-chat`, getExtraBody);
+  const conversationRef = useConversationRef();
+  const chat = useAiChat(`/ai/models/${modelId}/model-chat`, getExtraBody, undefined, { conversationRef });
+  const { messages, loading, send, cancel, setOutcome } = chat;
+  // Kept for the user on the server: it opens where they left it, and
+  // "New conversation" files it in the history (useConversationHistory).
+  const history = useConversationHistory({ surface: 'model', contextId: modelId, chats: { main: chat }, conversationRef, enabled: !!modelId });
+  const reset = history.startNew;
   // A request handed over by another assistant waits in the box: the author
   // reads it and sends it. One described on the empty Reports stage was sent
   // already, by the button that said so: it is asked right away, once the
@@ -87,6 +95,7 @@ export default function ModelAssistant({ open, onClose, top, modelId, getDraft, 
         {status?.source === 'personal' && (
           <button style={iconBtn} onClick={() => setEditingProvider((v) => !v)} title="Your AI provider" aria-label="Your AI provider"><TbSettings size={16} /></button>
         )}
+        <ConversationHistory history={history} btnStyle={iconBtn} />
         <button style={iconBtn} onClick={reset} disabled={!messages.length} title="New conversation" aria-label="New conversation"><TbPlus size={16} /></button>
         <button style={foldBtn} onClick={onClose} title="Collapse assistant" aria-label="Close model assistant"><TbChevronsRight size={14} /></button>
       </header>

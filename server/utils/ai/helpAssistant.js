@@ -7,6 +7,7 @@
 
 const providers = require('./providers');
 const { helpTopics, readHelp, roleRule, HELP_ACTIONS_RULE } = require('./help');
+const { memoryKit } = require('./memoryTools');
 const { validateActionProposal, ACTIONS_FOR } = require('./actions');
 
 const MAX_ITERATIONS = 4;
@@ -41,14 +42,17 @@ async function runHelpChat({ config, role, messages }, deps = {}) {
   const knownRole = ROLES.includes(role) ? role : 'viewer';
   // A viewer adds no data: no card to offer them.
   const canAct = knownRole !== 'viewer';
-  const toolset = [tools.helpToolFor(topics), ...(canAct ? [tools.actionToolFor(ACTIONS_FOR.help)] : [])];
-  const system = buildHelpPrompt({ role: knownRole, topics, canAct });
+  // The user's earlier conversations, with this assistant and the others.
+  const memory = memoryKit(deps.recall);
+  const toolset = [tools.helpToolFor(topics), ...(canAct ? [tools.actionToolFor(ACTIONS_FOR.help)] : []), ...memory.tools];
+  const system = buildHelpPrompt({ role: knownRole, topics, canAct }).concat(memory.lines.map((l) => `\n${l}`).join(''));
   let repaired = false;
   let card = null;
-  const execute = (call) => {
+  const execute = async (call) => {
     let result;
     if (call.argsError) result = { error: call.argsError };
     else if (call.name === 'read_help') result = readHelp(call.args && call.args.topics);
+    else if (memory.handles(call.name)) result = await memory.execute(call);
     else if (call.name === 'propose_action' && canAct) {
       const { action, errors } = validateActionProposal(call.args, { allowed: ACTIONS_FOR.help });
       if (action) { card = { kind: 'action', ...action }; result = { ok: true }; }

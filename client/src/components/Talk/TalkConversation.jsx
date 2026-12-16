@@ -4,6 +4,8 @@ import { TbArrowUp, TbPlayerStopFilled, TbPlus, TbArrowLeft, TbChevronDown } fro
 import RobotHead from '../RobotHead';
 import api from '../../utils/api';
 import { toast } from '../Toast/toast';
+import { useConversationHistory, useConversationRef } from '../../hooks/useConversationHistory';
+import ConversationHistory from '../AiPanel/ConversationHistory';
 import { useAiChat } from '../../hooks/useAiChat';
 import { useGraph } from '../../hooks/graphContext';
 import { useAuth } from '../../hooks/useAuth';
@@ -63,7 +65,13 @@ export default function TalkConversation({ modelId, onModelChange, onBack, first
   const surface = themes[resolved]?.kind === 'dark' ? 'dark' : 'light';
   const colors = useMemo(() => talkColorsFor(user?.talk_theme, surface), [user?.talk_theme, surface]);
   const getExtraBody = useCallback(() => ({ talk: true, theme: surface, ...(workspaceId ? { workspaceId } : {}) }), [workspaceId, surface]);
-  const { messages, loading, send, cancel, reset, setOutcome, mark } = useAiChat(`/ai/models/${modelId}/chat`, getExtraBody, talkThreadKey(modelId));
+  const conversationRef = useConversationRef();
+  const chat = useAiChat(`/ai/models/${modelId}/chat`, getExtraBody, talkThreadKey(modelId), { conversationRef });
+  const { messages, loading, send, cancel, setOutcome, mark } = chat;
+  // Kept for the user on the server: it opens where they left it, and
+  // "New conversation" files it in the history (useConversationHistory).
+  const history = useConversationHistory({ surface: 'talk', contextId: modelId, chats: { main: chat }, conversationRef, enabled: !!modelId });
+  const reset = history.startNew;
 
   // Answers drawn with other colors (the user changed theirs, or the app went
   // dark / light) are drawn again: colors only, by the server's rule — once
@@ -182,6 +190,7 @@ export default function TalkConversation({ modelId, onModelChange, onBack, first
           <TbChevronDown size={12} style={chevronStyle} />
         </label>
         <span style={{ flex: 1 }} />
+        <ConversationHistory history={history} btnStyle={iconBtn} />
         <button type="button" style={iconBtn} onClick={reset} disabled={!messages.length} title="New conversation" aria-label="New conversation"><TbPlus size={16} /></button>
       </header>
 

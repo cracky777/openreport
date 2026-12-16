@@ -22,7 +22,8 @@ const { requireAuth } = require('../middleware/auth');
 const db = require('../db');
 const cloudHooks = require('../cloudHooks');
 const { parseModel } = require('../db/modelRow');
-const { canEditReport, canReadModel, canBuildOnModel, canWriteModel } = require('./reports');
+const { canEditReport, canReadModel, canBuildOnModel, canWriteModel, canAccessReport } = require('./reports');
+const conversations = require('../utils/ai/conversations');
 const { canManageVisuals, canSeeVisuals } = require('./customVisuals');
 const { libraryOf } = require('../utils/ai/visualLibrary');
 const aiAccess = require('../utils/ai/access');
@@ -275,6 +276,23 @@ router.post('/personal/test', requireAuth, chatLimiter, async (req, res) => {
   }
 });
 
+// The search through the caller's own earlier conversations, for the
+// assistant answering them (recall_conversations): bound to req.user, never
+// to an id the request names; the conversation asking is left out, and so is
+// one about a report or model the caller can no longer open.
+function recallFor(req) {
+  const asking = typeof req.body?.conversationId === 'string' ? req.body.conversationId : null;
+  const nameOf = (kind, id) => {
+    if (kind === 'report') {
+      const r = db.prepare('SELECT * FROM reports WHERE id = ?').get(id);
+      return r && canAccessReport(r, req.user, req) ? r.title || '' : null;
+    }
+    const m = db.prepare('SELECT * FROM models WHERE id = ?').get(id);
+    return m && canReadModel(m, req.user, req) ? m.name || '' : null;
+  };
+  return (query) => conversations.recall(req.user.id, { query, excludeId: asking, nameOf });
+}
+
 function refuseWithoutConfig(res, reason) {
   const why = { denied: 'The AI assistant is not available for this account', setup: 'Set up your AI provider first' }[reason] || 'The AI assistant is not enabled';
   return res.status(reason === 'denied' ? 403 : 409).json({ error: why });
@@ -355,7 +373,7 @@ router.post('/reports/:reportId/chat', requireAuth, chatLimiter, async (req, res
     ...sourceOf(modelRow),
     library: libraryOf(row.workspace_id),
     openMetadata,
-  }));
+  }, { recall: recallFor(req) }));
 });
 
 // Only a model built on an imported file can take another file (models.js
@@ -415,7 +433,7 @@ router.post('/models/:modelId/chat', requireAuth, chatLimiter, async (req, res) 
     ...sourceOf(modelRow),
     library: libraryOf(wsId),
     openMetadata,
-  }));
+  }, { recall: recallFor(req) }));
 });
 
 // The answers of Let's Talk drawn again in the user's colors, after they
@@ -501,7 +519,7 @@ router.post('/models/:modelId/model-chat', requireAuth, chatLimiter, async (req,
   // what belongs to a report is handed to its assistant instead of the editor.
   const saved = parseModel(modelRow);
   const catalogScope = openMetadata ? { om: openMetadata, modelId: modelRow.id, fields: [...(saved.dimensions || []), ...(saved.measures || [])] } : null;
-  return answer(req, res, { assistant: 'model', modelId: modelRow.id }, () => runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope, role: req.user.role }));
+  return answer(req, res, { assistant: 'model', modelId: modelRow.id }, () => runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope, role: req.user.role }, { recall: recallFor(req) }));
 });
 
 // Help with the tool itself, for anyone who has the assistant — a viewer, or a
@@ -514,7 +532,7 @@ router.post('/help/chat', requireAuth, chatLimiter, async (req, res) => {
   const messages = cleanMessages(req.body && req.body.messages);
   if (!messages) return res.status(400).json({ error: 'Invalid conversation' });
 
-  return answer(req, res, { assistant: 'help' }, () => runHelpChat({ config, role: req.user.role, messages }));
+  return answer(req, res, { assistant: 'help' }, () => runHelpChat({ config, role: req.user.role, messages }, { recall: recallFor(req) }));
 });
 
 // 👍 / 👎 on an answer. Same gate as the conversation it rates: the model named
@@ -548,6 +566,44 @@ router.post('/feedback', requireAuth, (req, res) => {
   });
   if (out.error) return res.status(400).json({ error: out.error });
   res.json({ ok: true });
+});
+
+// ─── The caller's conversations with the assistants ───
+// Each one is the caller's alone: every query below is keyed on req.user.id,
+// and an id that belongs to someone else answers 404, as one that does not exist.
+const surfaceParams = (src) => ({ surface: String(src.surface || ''), contextId: typeof src.contextId === 'string' ? src.contextId : null });
+
+router.get('/conversations', requireAuth, (req, res) => {
+  const scope = surfaceParams(req.query);
+  if (!conversations.SURFACES[scope.surface]) return res.status(400).json({ error: 'Unknown assistant' });
+  res.json({ conversations: conversations.list(req.user.id, scope), current: conversations.current(req.user.id, scope), keptDays: conversations.historyDays() });
+});
+
+router.get('/conversations/:id', requireAuth, (req, res) => {
+  const found = conversations.get(req.user.id, req.params.id);
+  if (!found) return res.status(404).json({ error: 'Conversation not found' });
+  res.json(found);
+});
+
+router.put('/conversations/:id', requireAuth, (req, res) => {
+  const scope = surfaceParams(req.body || {});
+  if (!conversations.SURFACES[scope.surface]) return res.status(400).json({ error: 'Unknown assistant' });
+  const saved = conversations.save(req.user.id, req.organizationId || null, { id: req.params.id, ...scope, messages: req.body.messages });
+  if (!saved) return res.status(404).json({ error: 'Conversation not found' });
+  res.json({ id: saved.id, title: saved.title, updatedAt: saved.updatedAt });
+});
+
+router.post('/conversations/:id/archive', requireAuth, (req, res) => {
+  res.json({ ok: conversations.archive(req.user.id, req.params.id) });
+});
+
+router.delete('/conversations/:id', requireAuth, (req, res) => {
+  if (!conversations.remove(req.user.id, req.params.id)) return res.status(404).json({ error: 'Conversation not found' });
+  res.json({ ok: true });
+});
+
+router.delete('/conversations', requireAuth, (req, res) => {
+  res.json({ removed: conversations.removeAll(req.user.id) });
 });
 
 module.exports = router;
