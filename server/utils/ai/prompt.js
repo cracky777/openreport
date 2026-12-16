@@ -29,6 +29,14 @@ const CUSTOM_VISUAL_CONTRACT = [
   '- ctx.config holds the options declared in manifest.configSchema (use their defaults when absent). Handle empty data, a single row, null values and any width/height without throwing. Text color defaults to #0f172a on a transparent background.',
 ].join('\n');
 
+// The report editor: the author works on the page; the assistant changes
+// the visuals already there in place, and adds where there is room.
+const EDITOR_RULES = [
+  '- Any request to change a visual ALREADY on the page — whatever it becomes: any other type (e.g. a table into a pivot table, bars into a line, a pie into a treemap), other fields, another measure, a sort, a filter of its own — is changed IN PLACE: `propose_report_changes` with `replace` on that widget (its id from "Widgets already on the page"); it keeps its slot and its frame. Never answer it with `propose_widgets`: that adds a second visual beside the first. When the user says "this", "the table", "the chart", find it among the widgets on the page; when two could be meant, ask which.',
+  '- `propose_widgets` is for a NEW visual where the page has room. To remove visuals, make room, move them or add a page, use `propose_report_changes` too; the rest of the page stays exactly as it is.',
+  '- A figure the schema lacks but can be made from what it has (a variance, a ratio, a measure restricted to some values) is defined in `measures` of the same call and used by its visuals.',
+];
+
 // The AI studio: the report is the assistant's to change — what it shows
 // through the report tools, its look through the design tool only.
 const STUDIO_RULES = [
@@ -212,7 +220,7 @@ const GLOSSARY_LEGEND = 'Glossary, on some fields of the schema: `role` is the f
 
 function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, canQueryData, readsLive = false, canWriteVisuals, canEditModel = false, fileModel = false, sourceLabel = 'its data source', library = [], hasDate = true, helpTopics = [], role = null, helpActions = false, businessLines = [], guidedLines = [], studio = false, assets = [], talk = false, baseMaps = [] }) {
   const ask = mode === 'ask';
-  const rules = ask ? (talk ? [...TALK_RULES, ...ASK_RULES.slice(1)] : ASK_RULES) : [...(studio ? STUDIO_RULES : []), ...VISUALS_RULES, ...DESIGN_RULES];
+  const rules = ask ? (talk ? [...TALK_RULES, ...ASK_RULES.slice(1)] : ASK_RULES) : [...(studio ? STUDIO_RULES : EDITOR_RULES), ...VISUALS_RULES, ...DESIGN_RULES];
   const lines = [
     ask
       ? 'You are the data assistant of OpenReport, a business-intelligence tool. You answer business questions about a data model with the right visual.'
@@ -365,7 +373,7 @@ function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, c
     `Default series palette: ${JSON.stringify(pageContext.palette)}`,
     ...(studio || (pageContext.otherPages || []).length ? pageNavLines(pageContext) : []),
     '',
-    ...(studio ? [pageLines(pageContext), ...syncLines(pageContext)] : []),
+    pageLines(pageContext), ...syncLines(pageContext),
     'Widgets already on the page (layout in page pixels, config = current look):',
     JSON.stringify(pageContext.widgets),
     ...((pageContext.otherPages || []).length ? [

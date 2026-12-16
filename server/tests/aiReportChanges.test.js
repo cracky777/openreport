@@ -315,14 +315,18 @@ describe('on the report chat', () => {
     expect(res.body.proposals[0].pages[0].moves.map((m) => m.widgetId).sort()).toEqual(['w1', 'w2']);
   });
 
-  test('the editor is not offered it, and a call anyway is refused', async () => {
-    providers.chat
-      .mockResolvedValueOnce(call('propose_report_changes', { reading: { scope: 'precise' }, summary: 's', pages: [{ page: 'p1', add: [line] }] }))
-      .mockResolvedValueOnce({ text: 'Done.', toolCalls: [], usage: null });
+  test('the editor changes a visual in place: offered the tool, told to replace, the card comes back with the real id', async () => {
+    providers.chat.mockResolvedValueOnce(call('propose_report_changes', { reading: { scope: 'precise' }, summary: 'The bar is now a trend.', pages: [{ page: 'p1', replace: [{ widgetId: 'w2', with: line }] }] }));
     const res = await send({});
-    expect(providers.chat.mock.calls[0][0].tools.map((t) => t.name)).not.toContain('propose_report_changes');
-    expect(providers.chat.mock.calls[1][0].messages.find((m) => m.role === 'tool').content).toMatch(/not available here|propose_widgets/);
-    expect(res.body.proposals).toEqual([]);
+    expect(res.status).toBe(200);
+    const { system, tools } = providers.chat.mock.calls[0][0];
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['propose_widgets', 'propose_report_changes']));
+    expect(system).toContain('is changed IN PLACE');
+    expect(system).toContain('Pages: p1 = "Overview" (shown)');
+    const [card] = res.body.proposals;
+    expect(card.kind).toBe('reportChanges');
+    expect(card.pages[0].replace.map((r) => r.widgetId)).toEqual(['w2']);
+    expect(card.pages[0].add).toEqual([]);
   });
 });
 

@@ -26,7 +26,7 @@ import { syncGroups, sharedSelections, syncedFilters, alignedWidgets } from '../
 import { convertData, buildSnapshot } from '../utils/editorHelpers';
 import { transformBinding } from '../utils/widgetZones';
 import { findFreeSlot, topZ } from '../utils/pageBounds';
-import { applyWidgetsProposal, applyDesignProposal, applyVisualProposal, buildPageContext, withMeasureFormats } from '../utils/aiProposal';
+import { applyWidgetsProposal, applyDesignProposal, applyVisualProposal, applyReportChanges, buildPageContext, withMeasureFormats } from '../utils/aiProposal';
 import { CHART_COLORS } from '../utils/chartPalette';
 import AiPanel from '../components/AiPanel/AiPanel';
 import { DOCK_SLIDE_MS } from '../components/SlidingDock/dockTiming';
@@ -1497,6 +1497,36 @@ export default function Editor({ reportId } = {}) {
     const withDefined = defined.length
       ? { ...effectiveModel, measures: [...(effectiveModel?.measures || []).filter((m) => !defined.some((x) => x.name === m.name)), ...defined] }
       : effectiveModel;
+    if (proposal.kind === 'reportChanges') {
+      // A visual changed in place (a table turned into a pivot table), others
+      // removed or moved, pages added: the page shown changes in the undo
+      // stack, the other pages in place, as a design card does.
+      const here = pages[currentPageIdx]?.id;
+      const st = pageStateRef.current;
+      const list = pages.map((p) => (p.id === here
+        ? { ...p, layout: st.layout, widgets: st.widgets }
+        : { ...p, ...(pagesDataRef.current[p.id] || { layout: [], widgets: {} }) }));
+      const result = applyReportChanges(proposal, { pages: list, currentIdx: currentPageIdx, pageWidth: st.pageWidth, pageHeight: st.pageHeight, effectiveModel: withDefined, widgetTypes: WIDGET_TYPES, title: report?.title || '' });
+      if (result.error) { toast(result.error); return null; }
+      if (!result.applied && !defined.length) { toast('None of these changes fits the report any more'); return null; }
+      const kept = new Set(result.pages.map((p) => p.id));
+      for (const id of Object.keys(pagesDataRef.current)) if (!kept.has(id)) delete pagesDataRef.current[id];
+      for (const p of result.pages) if (p.id !== here) pagesDataRef.current[p.id] = { layout: p.layout || [], widgets: p.widgets || {} };
+      setPages(result.pages.map(({ layout: _l, widgets: _w, ...meta }) => meta));
+      const stay = result.pages.findIndex((p) => p.id === here);
+      if (stay >= 0) {
+        if (stay !== currentPageIdx) setCurrentPageIdx(stay);
+        setLayoutAndWidgets(result.pages[stay].layout || [], result.pages[stay].widgets || {});
+      } else {
+        // The page shown was removed: the one that took its place opens.
+        const idx = Math.min(currentPageIdx, result.pages.length - 1);
+        setCurrentPageIdx(idx);
+        history.set({ layout: result.pages[idx].layout || [], widgets: result.pages[idx].widgets || {} });
+      }
+      if (proposal.measureOverrides && Object.keys(proposal.measureOverrides).length) setSettings((s) => withMeasureFormats(s, proposal));
+      const skipped = result.skipped ? ` (${result.skipped} no longer applicable)` : '';
+      return { note: `Applied${skipped} — Ctrl+Z undoes the changes to this page${result.pages.length > 1 ? ', other pages change in place' : ''}.` };
+    }
     const result = applyWidgetsProposal(proposal, { ...pageStateRef.current, effectiveModel: withDefined, widgetTypes: WIDGET_TYPES });
     if (result.error) {
       toast(result.error);
@@ -1509,7 +1539,7 @@ export default function Editor({ reportId } = {}) {
     // Formats for the measures the model leaves bare, under the report's own.
     if (proposal.measureOverrides && Object.keys(proposal.measureOverrides).length) setSettings((s) => withMeasureFormats(s, proposal));
     return { note: defined.length ? `Added to the page with ${defined.length} new measure${defined.length > 1 ? 's' : ''} — Ctrl+Z takes the visuals off, the measures stay` : 'Added to the page — Ctrl+Z to undo' };
-  }, [effectiveModel, model, setLayoutAndWidgets, report?.workspace_id, pages, currentPageIdx]);
+  }, [effectiveModel, model, setLayoutAndWidgets, report?.workspace_id, report?.title, pages, currentPageIdx, history]);
 
   // ── Frame-merge of adjacent visuals ─────────────────────────────────
   // Membership lives on each member's config.mergeGroup; the separator

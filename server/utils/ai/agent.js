@@ -219,7 +219,7 @@ const PROPOSERS = {
   },
   // The report changed as a whole (the studio): the pages it touches, laid out.
   propose_report_changes(args, ctx) {
-    if (!ctx.allowReport) return { payload: null, errors: ['propose_report_changes is for the AI studio: here, propose the visuals of this page with propose_widgets'] };
+    if (ctx.mode === 'ask') return { payload: null, errors: ['propose_report_changes changes an open report: here, propose the visuals with propose_widgets'] };
     return validateReportChanges(args, ctx);
   },
   // A review turn's verdict that the change was a mistake: a card to take it back.
@@ -409,7 +409,10 @@ async function runChat({ config, user, orgId, report, effective, messages: given
   // The studio: the report itself may be changed — visuals replaced, removed,
   // placed, pages added — its look through the design tool only.
   const studio = !ask && allowReport;
-  if (studio) proposalTools.push(tools.reportChangesToolFor({ library, hasDate, assets }));
+  // Beside a report, the editor's assistant changes it too: a visual turned
+  // into another (a table into a pivot table) is replaced in its slot — with
+  // propose_widgets alone it could only add one beside the old.
+  if (!ask) proposalTools.push(tools.reportChangesToolFor({ library, hasDate, assets }));
   // Reviewing a change it proposed: it may also take it back.
   if (studio && review) proposalTools.push(tools.UNDO_CHANGE);
   // The Help assistant's cards (connect a database, import a file, build a
@@ -437,7 +440,7 @@ async function runChat({ config, user, orgId, report, effective, messages: given
     ...catalog.tools,
     ...memory.tools,
   ];
-  const otherMode = new Set(ask ? ['propose_design_changes', 'propose_report_changes'] : (wholeReport ? [] : ['propose_report', 'propose_report_changes']));
+  const otherMode = new Set(ask ? ['propose_design_changes', 'propose_report_changes'] : (wholeReport ? [] : ['propose_report']));
   const coverage = (deps.getCoverage || getCoverage)({ modelId: report.model_id, orgId });
   const cardinality = !coverage.length
     ? {}
