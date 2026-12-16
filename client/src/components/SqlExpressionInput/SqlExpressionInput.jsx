@@ -358,10 +358,16 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
     const checkName = kind === 'dimension' ? '_calcdim.__sql_check' : '_calc.__sql_check';
     setValidation({ status: 'running', checked: value });
     try {
-      const reportMeasures = (model.measures || [])
-        .filter((m) => m._source === 'report' && m.name !== checkName);
-      const reportDims = (model.dimensions || [])
-        .filter((d) => d._source === 'report' && d.name !== checkName);
+      // In the model editor (`draft`), the fields on screen are the model as
+      // it will be saved, not as it is: all of them ride along — new ones as
+      // extras, edited ones as overrides of their saved version — so the
+      // expression is tested against what the author sees, ${refs} included.
+      // In a report, its own measures and dimensions (`_source: 'report'`).
+      const extraOf = (list) => (list || [])
+        .filter((f) => f && f.name && f.name !== checkName && (model.draft || f._source === 'report'));
+      const reportMeasures = extraOf(model.measures);
+      const reportDims = extraOf(model.dimensions);
+      const overrides = (list) => (model.draft ? Object.fromEntries(list.map((f) => [f.name, f])) : undefined);
       // A dimension expression is a row-level value: it is probed on the
       // first row the database hands out (`sample` — no DISTINCT, no ORDER
       // BY, so a big table is not sorted for one value), and an aggregate
@@ -372,6 +378,8 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
           measureNames: [],
           extraDimensions: [...reportDims, { name: checkName, label: 'SQL check', type: 'string', table: dimensionTable || '', column: '', expression: value }],
           extraMeasures: reportMeasures,
+          dimensionOverrides: overrides(reportDims),
+          measureOverrides: overrides(reportMeasures),
           sample: true,
           limit: 1,
         }
@@ -380,6 +388,8 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
           measureNames: [checkName],
           extraDimensions: reportDims,
           extraMeasures: [...reportMeasures, { name: checkName, label: 'SQL check', aggregation: 'custom', expression: value }],
+          dimensionOverrides: overrides(reportDims),
+          measureOverrides: overrides(reportMeasures),
           limit: 1,
         });
       const row = (res.data.rows || [])[0];

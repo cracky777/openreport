@@ -1174,6 +1174,7 @@ export default function ModelEditor() {
           addCalculatedDimension={addCalculatedDimension} selectedTables={selectedTables}
           brokenRefByKey={brokenRefByKey}
           dbType={datasource?.db_type || null}
+          modelId={id}
           setColumnType={setColumnType} validateColumnType={validateColumnType}
           removeDimension={removeDimension} addCalculatedMeasure={addCalculatedMeasure} removeMeasure={removeMeasure}
         />
