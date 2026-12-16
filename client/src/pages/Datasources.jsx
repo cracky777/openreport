@@ -157,6 +157,7 @@ export default function Datasources() {
         dbUser: full.db_user || '',
         dbPassword: '',
         extraConfig,
+        sqlTables: full.sql_tables || [],
       });
       setShowForm(true);
     } catch (err) {

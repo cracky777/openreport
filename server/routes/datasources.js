@@ -5,6 +5,7 @@ const { authFor } = require('../middleware/auth');
 const db = require('../db');
 const { retireDuckDBFile } = require('../utils/duckdbFiles');
 const { createConnection, invalidateDatasource, DUCKDB_DIR } = require('../utils/dbConnector');
+const sqlTables = require('../utils/sqlTables');
 const { PREVIEW, isAvailable, unavailableMessage } = require('../utils/connectorStatus');
 const queryCache = require('../utils/queryCache');
 const rollupBuilder = require('../utils/rollupBuilder');
@@ -122,7 +123,7 @@ router.get('/:id', authFor('write'), (req, res) => {
   if (!s) {
     return res.status(404).json({ error: 'Datasource not found' });
   }
-  res.json({ datasource: { id: s.id, name: s.name, db_type: s.db_type, host: s.host, port: s.port, db_name: s.db_name, db_user: s.db_user, created_at: s.created_at, extra_config: publicExtraConfig(s.extra_config), workspace_id: wsAccess.datasourceHome(s), access: wsAccess.datasourceAccess(s, wsAccess.actorOf(req)), shared_in: wsAccess.sharedWorkspaceIdsOfDatasource(s.id) } });
+  res.json({ datasource: { id: s.id, name: s.name, db_type: s.db_type, host: s.host, port: s.port, db_name: s.db_name, db_user: s.db_user, created_at: s.created_at, extra_config: publicExtraConfig(s.extra_config), sql_tables: sqlTables.parseSqlTables(s.sql_tables), workspace_id: wsAccess.datasourceHome(s), access: wsAccess.datasourceAccess(s, wsAccess.actorOf(req)), shared_in: wsAccess.sharedWorkspaceIdsOfDatasource(s.id) } });
 });
 
 // The workspaces a source is shared into: their editors see its tables and
@@ -193,11 +194,50 @@ async function extraConfigTargetsBlocked(dbType, extraConfig) {
 // none, and Google's message points to a page about setting them up on the
 // machine — the person's own computer, which is not where it is read.
 function explainConnectionError(dbType, err) {
-  const msg = String(err?.message || err || 'Connection failed');
+  // A refused connection comes as an AggregateError with no message of its
+  // own: what each address answered is in its errors.
+  const msg = String(err?.message || err?.errors?.[0]?.message || err?.code || 'The database did not answer.');
   if (dbType === 'bigquery' && /default credentials/i.test(msg)) {
     return 'No Google credentials: paste a Service Account Key (JSON) in the form. Left empty, the key is looked for on the machine the OpenReport server runs on, and none was found there.';
   }
   return msg;
+}
+
+// SQL tables sent with a connection (utils/sqlTables.js): checked, and kept
+// from hiding a table of the database. null when none were sent; { error }
+// when they do not pass. Imported files have none: they are reshaped instead.
+async function checkedSqlTables(list, row) {
+  if (list === undefined) return null;
+  if (row.db_type === 'duckdb') return Array.isArray(list) && list.length ? { error: 'SQL tables are for database connections; an imported file is reshaped instead.' } : { tables: [] };
+  let existing = [];
+  if (Array.isArray(list) && list.length) {
+    let conn;
+    try {
+      conn = createConnection({ ...row, id: undefined, sql_tables: '[]' });
+      existing = await conn.getTables();
+    } catch { /* the database unreachable: names are checked when it answers */ } finally {
+      try { conn?.close(); } catch { /* already closed */ }
+    }
+  }
+  const { tables, errors } = sqlTables.validateSqlTables(list, { existing });
+  return errors.length ? { error: errors.join(' ') } : { tables };
+}
+
+// The first rows and the columns of a SQL table being written.
+async function previewSqlTable(row, body, res) {
+  const { name = 'sql_table', sql } = body || {};
+  const { tables, errors } = sqlTables.validateSqlTables([{ name, sql }]);
+  if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+  let conn;
+  try {
+    conn = createConnection({ ...row, id: undefined, sql_tables: '[]' });
+    const rows = await conn.query(sqlTables.previewSql(tables[0], row.db_type, 20));
+    res.json({ columns: sqlTables.columnsFromRows(rows), rows });
+  } catch (err) {
+    res.status(400).json({ error: explainConnectionError(row.db_type, err) });
+  } finally {
+    try { conn?.close(); } catch { /* already closed */ }
+  }
 }
 
 // Test connection (without saving). Write-gated: a read-only account has no
@@ -234,6 +274,28 @@ router.post('/test', authFor('write'), async (req, res) => {
   }
 });
 
+// Preview a SQL table on a connection not saved yet: the same guards as /test.
+router.post('/sql-tables/preview', authFor('write'), async (req, res) => {
+  const { dbType, host, port, dbName, dbUser, dbPassword, extraConfig } = req.body.connection || {};
+  if (!isAvailable(dbType) || dbType === 'duckdb') return res.status(400).json({ error: 'SQL tables are for database connections.' });
+  if (hostIsBlocked(host) || await hostResolvesInternally(host) || await extraConfigTargetsBlocked(dbType, extraConfig)) {
+    return res.status(400).json({ error: 'This host is not reachable from the server.' });
+  }
+  return previewSqlTable({
+    db_type: dbType, host: host || '', port, db_name: dbName, db_user: dbUser || '', db_password: dbPassword || '', extra_config: extraConfig || {},
+  }, req.body, res);
+});
+
+// Preview a SQL table on a saved connection — whoever may change it, as the
+// query runs with its credentials.
+router.post('/:id/sql-tables/preview', authFor('write'), async (req, res) => {
+  const existing = getDatasource(req.params.id, req);
+  if (!existing) return res.status(404).json({ error: 'Datasource not found' });
+  if (denyUnless(wsAccess.canManageDatasource(existing, wsAccess.actorOf(req)), res, 'Only a workspace admin can edit this data source')) return;
+  if (existing.db_type === 'duckdb') return res.status(400).json({ error: 'SQL tables are for database connections.' });
+  return previewSqlTable(existing, req.body, res);
+});
+
 // Create datasource
 router.post('/', authFor('write'), async (req, res) => {
   const { name, dbType, host, port, dbName, dbUser, dbPassword, extraConfig, workspaceId } = req.body;
@@ -258,6 +320,10 @@ router.post('/', authFor('write'), async (req, res) => {
     return res.status(400).json({ error: 'This connect string is not reachable from the server.' });
   }
   if (rejectIfNameTaken('datasource', name, req, res)) return;
+  const sqlChecked = await checkedSqlTables(req.body.sqlTables, {
+    db_type: dbType, host: host || '', port, db_name: dbName, db_user: dbUser || '', db_password: dbPassword || '', extra_config: extraConfig || {},
+  });
+  if (sqlChecked?.error) return res.status(400).json({ error: sqlChecked.error });
 
   const id = uuidv4();
 
@@ -271,9 +337,9 @@ router.post('/', authFor('write'), async (req, res) => {
     : dbName;
 
   db.prepare(`
-    INSERT INTO datasources (id, user_id, name, db_type, host, port, db_name, db_user, db_password, extra_config, workspace_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, req.user.id, name, dbType, host || '', port || 5432, storedDbName, dbUser || '', encrypt(dbPassword || ''), JSON.stringify(encryptExtraConfig(extraConfig)), targetWs);
+    INSERT INTO datasources (id, user_id, name, db_type, host, port, db_name, db_user, db_password, extra_config, workspace_id, sql_tables)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, req.user.id, name, dbType, host || '', port || 5432, storedDbName, dbUser || '', encrypt(dbPassword || ''), JSON.stringify(encryptExtraConfig(extraConfig)), targetWs, JSON.stringify(sqlChecked?.tables || []));
   stampNewDatasource(req, id);
 
   res.status(201).json({
@@ -342,10 +408,17 @@ router.put('/:id', authFor('write'), async (req, res) => {
   // Empty password means "keep existing" (already encrypted) — non-empty replaces
   // it (encrypt the new one).
   const finalPassword = dbPassword ? encrypt(dbPassword) : existing.db_password;
+  // Checked against the database as it will be saved: its tables, its type.
+  const sqlChecked = await checkedSqlTables(req.body.sqlTables, {
+    ...existing, db_type: newDbType, host: newHost || '', db_name: newDbName, db_password: finalPassword,
+    db_user: dbUser !== undefined ? dbUser : existing.db_user,
+    extra_config: extraConfig !== undefined ? JSON.stringify(mergeExtraConfig(extraConfig, existing.extra_config)) : existing.extra_config,
+  });
+  if (sqlChecked?.error) return res.status(400).json({ error: sqlChecked.error });
 
   db.prepare(`
     UPDATE datasources
-    SET name = ?, db_type = ?, host = ?, port = ?, db_name = ?, db_user = ?, db_password = ?, extra_config = ?
+    SET name = ?, db_type = ?, host = ?, port = ?, db_name = ?, db_user = ?, db_password = ?, extra_config = ?, sql_tables = ?
     WHERE id = ?
   `).run(
     name,
@@ -356,6 +429,7 @@ router.put('/:id', authFor('write'), async (req, res) => {
     dbUser !== undefined ? dbUser : existing.db_user,
     finalPassword,
     extraConfig !== undefined ? JSON.stringify(mergeExtraConfig(extraConfig, existing.extra_config)) : existing.extra_config,
+    sqlChecked ? JSON.stringify(sqlChecked.tables) : existing.sql_tables,
     req.params.id,
   );
 

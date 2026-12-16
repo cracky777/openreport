@@ -1,0 +1,169 @@
+// SQL tables (utils/sqlTables.js): tables of a connection written as a read
+// query, read live — each query naming one gets it as a common table
+// expression. The database is a stand-in here, recording what it is sent.
+const request = require('supertest');
+
+const mockDb = { sent: [], tables: ['orders', 'customers'] };
+
+jest.mock('../utils/dbConnector', () => {
+  const real = jest.requireActual('../utils/dbConnector');
+  const { withSqlTablesConnector } = jest.requireActual('../utils/sqlTables');
+  const fake = () => ({
+    getTables: async () => mockDb.tables,
+    getColumns: async (t) => (mockDb.tables.includes(t) ? [{ column_name: 'id', data_type: 'integer' }] : []),
+    query: async (sql) => {
+      mockDb.sent.push(sql);
+      if (/boom/.test(sql)) throw new Error('relation "boom" does not exist');
+      if (/empty_one/.test(sql)) return [];
+      return [{ region: 'North', total: 12.5, n: 3, day: '2024-01-02' }, { region: 'South', total: 4, n: 1, day: '2024-01-03' }];
+    },
+    testConnection: async () => true,
+    close: () => {},
+  });
+  return {
+    ...real,
+    createConnection: (ds) => (ds && ds.db_type === 'postgres' ? withSqlTablesConnector(fake(), ds) : real.createConnection(ds)),
+  };
+});
+
+const sqlTables = require('../utils/sqlTables');
+const { buildApp, seedUser, seedDatasource, db } = require('./helpers/testApp');
+
+const app = buildApp();
+const as = (uid) => (r) => r.set('x-test-user', uid);
+const SALES = { name: 'sales_by_region', sql: 'SELECT region, SUM(amount) AS total, COUNT(*) AS n, MIN(day) AS day FROM orders GROUP BY region;' };
+
+describe('what a SQL table may be', () => {
+  test('one read query, named as an identifier, hiding no table of the database', () => {
+    const { tables, errors } = sqlTables.validateSqlTables([
+      SALES,
+      { name: 'with_cte', sql: 'WITH x AS (SELECT 1 AS a) SELECT * FROM x' },
+      { name: 'semi_in_text', sql: "SELECT 'a;b' AS v -- a ; in a comment" },
+    ]);
+    expect(errors).toEqual([]);
+    expect(tables[0].sql).toBe('SELECT region, SUM(amount) AS total, COUNT(*) AS n, MIN(day) AS day FROM orders GROUP BY region');
+
+    const bad = sqlTables.validateSqlTables([
+      { name: 'drop_it', sql: 'DELETE FROM orders' },
+      { name: 'two', sql: 'SELECT 1; DROP TABLE orders' },
+      { name: '9lives', sql: 'SELECT 1' },
+      { name: 'dup', sql: 'SELECT 1' }, { name: 'DUP', sql: 'SELECT 2' },
+      { name: 'orders', sql: 'SELECT 1' },
+      { name: 'empty', sql: '  ;' },
+    ], { existing: ['orders'] });
+    expect(bad.tables.map((t) => t.name)).toEqual(['dup']);
+    expect(bad.errors.join('\n')).toMatch(/drop_it: A SQL table is a read query/);
+    expect(bad.errors.join('\n')).toMatch(/two: Write one query only/);
+    expect(bad.errors.join('\n')).toMatch(/9lives: a name starts with a letter/);
+    expect(bad.errors.join('\n')).toMatch(/DUP: two SQL tables have this name/);
+    expect(bad.errors.join('\n')).toMatch(/orders: the database already has a table/);
+    expect(bad.errors.join('\n')).toMatch(/empty: The query is empty/);
+  });
+});
+
+describe('how a query gets the SQL tables it names', () => {
+  const t = [{ name: 'sales_by_region', sql: 'SELECT 1 AS a' }, { name: 'other', sql: 'SELECT 2 AS b' }];
+  test('first, as common table expressions, only those it names', () => {
+    expect(sqlTables.withSqlTables('SELECT * FROM "sales_by_region"', t, 'postgres'))
+      .toBe('WITH "sales_by_region" AS (SELECT 1 AS a) SELECT * FROM "sales_by_region"');
+    expect(sqlTables.withSqlTables('SELECT * FROM orders', t, 'postgres')).toBe('SELECT * FROM orders');
+    // A longer name holding it is not it.
+    expect(sqlTables.withSqlTables('SELECT * FROM sales_by_region_2024', t, 'postgres')).toBe('SELECT * FROM sales_by_region_2024');
+  });
+  test('added to a statement\'s own WITH, and after the AS of a CREATE TABLE', () => {
+    expect(sqlTables.withSqlTables('WITH base AS (SELECT * FROM other) SELECT * FROM base', t, 'postgres'))
+      .toBe('WITH "other" AS (SELECT 2 AS b), base AS (SELECT * FROM other) SELECT * FROM base');
+    expect(sqlTables.withSqlTables('CREATE TABLE r1 AS SELECT * FROM other', t, 'postgres'))
+      .toBe('CREATE TABLE r1 AS WITH "other" AS (SELECT 2 AS b) SELECT * FROM other');
+  });
+  test('quoted and capped in each dialect', () => {
+    expect(sqlTables.previewSql(t[0], 'mssql', 5)).toBe('WITH [sales_by_region] AS (SELECT 1 AS a) SELECT TOP (5) * FROM [sales_by_region]');
+    expect(sqlTables.previewSql(t[0], 'mysql', 5)).toBe('WITH `sales_by_region` AS (SELECT 1 AS a) SELECT * FROM `sales_by_region` LIMIT 5');
+    expect(sqlTables.previewSql(t[0], 'oracle', 5)).toMatch(/FETCH FIRST 5 ROWS ONLY$/);
+  });
+});
+
+describe('a connection with SQL tables', () => {
+  let admin;
+  beforeAll(() => { admin = seedUser({ role: 'admin' }); });
+  beforeEach(() => { mockDb.sent = []; });
+
+  test('saves them, lists them as tables, reads their columns, and runs them live in each query', async () => {
+    const ds = seedDatasource({ userId: admin });
+    const save = await request(app).put(`/api/datasources/${ds}`).use(as(admin))
+      .send({ name: 'pg', dbType: 'postgres', host: 'db.example.com', dbName: 'shop', sqlTables: [SALES] });
+    expect(save.status).toBe(200);
+    expect((await request(app).get(`/api/datasources/${ds}`).use(as(admin))).body.datasource.sql_tables)
+      .toEqual([{ name: 'sales_by_region', sql: SALES.sql.replace(/;$/, '') }]);
+
+    const tables = await request(app).get(`/api/datasources/${ds}/tables`).use(as(admin));
+    expect(JSON.stringify(tables.body)).toContain('sales_by_region');
+    const cols = await request(app).get(`/api/datasources/${ds}/tables/sales_by_region/columns`).use(as(admin));
+    expect(cols.body.columns).toEqual([
+      { column_name: 'region', data_type: 'varchar', is_nullable: 'YES' },
+      { column_name: 'total', data_type: 'double', is_nullable: 'YES' },
+      { column_name: 'n', data_type: 'bigint', is_nullable: 'YES' },
+      { column_name: 'day', data_type: 'date', is_nullable: 'YES' },
+    ]);
+
+    // A model on it: the visual's query carries the SQL table.
+    const model = await request(app).post('/api/models').use(as(admin)).send({ name: `m-${Math.random()}`, datasourceId: ds });
+    db.prepare('UPDATE models SET selected_tables = ?, dimensions = ?, measures = ? WHERE id = ?').run(
+      JSON.stringify(['sales_by_region']),
+      JSON.stringify([{ name: 'sales_by_region.region', table: 'sales_by_region', column: 'region', type: 'string', label: 'Region' }]),
+      JSON.stringify([{ name: 'sales_by_region.total_sum', table: 'sales_by_region', column: 'total', aggregation: 'sum', label: 'Total' }]),
+      model.body.model.id,
+    );
+    mockDb.sent = [];
+    const q = await request(app).post(`/api/models/${model.body.model.id}/query`).use(as(admin))
+      .send({ dimensionNames: ['sales_by_region.region'], measureNames: ['sales_by_region.total_sum'], bypassCache: true });
+    expect(q.body.error).toBeUndefined();
+    const sent = mockDb.sent.find((s) => /SUM/.test(s) && /"sales_by_region"\./.test(s));
+    expect(sent).toMatch(/^WITH "sales_by_region" AS \(SELECT region, SUM\(amount\)/);
+  });
+
+  test('refuses a query that writes, a name the database has, and SQL tables on an imported file', async () => {
+    const ds = seedDatasource({ userId: admin });
+    const put = (sqlTablesList) => request(app).put(`/api/datasources/${ds}`).use(as(admin))
+      .send({ name: 'pg2', dbType: 'postgres', host: 'db.example.com', dbName: 'shop', sqlTables: sqlTablesList });
+    expect((await put([{ name: 'x', sql: 'UPDATE orders SET a = 1' }])).body.error).toMatch(/read query/);
+    expect((await put([{ name: 'orders', sql: 'SELECT 1' }])).body.error).toMatch(/already has a table/);
+    expect(db.prepare('SELECT sql_tables FROM datasources WHERE id = ?').get(ds).sql_tables).toBe('[]');
+    // Not sent: kept as they are.
+    await put([SALES]);
+    await request(app).put(`/api/datasources/${ds}`).use(as(admin)).send({ name: 'pg2', dbType: 'postgres', host: 'db.example.com', dbName: 'shop' });
+    expect(JSON.parse(db.prepare('SELECT sql_tables FROM datasources WHERE id = ?').get(ds).sql_tables)).toHaveLength(1);
+  });
+
+  test('a preview shows the first rows and columns, or the database\'s error', async () => {
+    const ds = seedDatasource({ userId: admin });
+    const ok = await request(app).post(`/api/datasources/${ds}/sql-tables/preview`).use(as(admin)).send({ name: 'p', sql: 'SELECT region FROM orders' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.rows).toHaveLength(2);
+    expect(mockDb.sent.at(-1)).toBe('WITH "p" AS (SELECT region FROM orders) SELECT * FROM "p" LIMIT 20');
+    const ko = await request(app).post(`/api/datasources/${ds}/sql-tables/preview`).use(as(admin)).send({ name: 'p', sql: 'SELECT * FROM boom' });
+    expect(ko.status).toBe(400);
+    expect(ko.body.error).toMatch(/boom/);
+    // Before the connection is saved: from the form's settings.
+    const unsaved = await request(app).post('/api/datasources/sql-tables/preview').use(as(admin))
+      .send({ name: 'p', sql: 'SELECT 1', connection: { dbType: 'postgres', host: 'db.example.com', dbName: 'shop' } });
+    expect(unsaved.status).toBe(200);
+  });
+
+  test('a SQL table returning no row says why its columns cannot be read', async () => {
+    const ds = seedDatasource({ userId: admin });
+    await request(app).put(`/api/datasources/${ds}`).use(as(admin))
+      .send({ name: 'pg3', dbType: 'postgres', host: 'db.example.com', dbName: 'shop', sqlTables: [{ name: 'empty_one', sql: 'SELECT 1 WHERE false' }] });
+    const cols = await request(app).get(`/api/datasources/${ds}/tables/empty_one/columns`).use(as(admin));
+    expect(JSON.stringify(cols.body)).toMatch(/returns no row/);
+  });
+
+  test('only who may change the connection writes or previews its SQL tables', async () => {
+    const owner = seedUser({ role: 'editor' });
+    const other = seedUser({ role: 'editor' });
+    const ds = seedDatasource({ userId: owner });
+    const res = await request(app).post(`/api/datasources/${ds}/sql-tables/preview`).use(as(other)).send({ name: 'p', sql: 'SELECT 1' });
+    expect([403, 404]).toContain(res.status);
+    expect(mockDb.sent).toEqual([]);
+  });
+});

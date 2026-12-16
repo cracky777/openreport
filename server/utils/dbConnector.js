@@ -3,6 +3,7 @@ const { Pool, Client } = require('pg');
 const mysql = require('mysql2/promise');
 const { decrypt } = require('./secretCrypto');
 const { quoteLiteral } = require('./sqlDialect');
+const { withSqlTablesConnector } = require('./sqlTables');
 
 // Process-wide DuckDB cache. One open file lock per path — concurrent
 // callers share the same resolved Database instance, and concurrent
@@ -1127,7 +1128,9 @@ const _connectorCache = new Map();
 function createConnection(datasource) {
   const id = datasource && datasource.id;
   if (id && _connectorCache.has(id)) return _connectorCache.get(id);
-  const conn = buildConnector(datasource);
+  // A source with SQL tables lists them and hands them to every query that
+  // names one (utils/sqlTables.js).
+  const conn = withSqlTablesConnector(buildConnector(datasource), datasource || {});
   if (id) {
     conn._teardown = conn.close;
     conn.close = () => {}; // shared pool — real teardown only via invalidateDatasource

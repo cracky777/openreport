@@ -1,0 +1,166 @@
+// SQL tables: tables of a database connection written as a query
+// (datasources.sql_tables = [{ name, sql }]). Models pick them like any table;
+// they are read live — each query that names one gets it as a common table
+// expression (`WITH name AS (…)`), so the database runs it as a view would be,
+// and nothing is stored or created in the database.
+//
+// Only a read query is taken: one statement, SELECT or WITH. The database
+// account of the connection still decides what it may read.
+
+const { quoteIdent, capabilities } = require('./sqlDialect');
+
+const MAX_TABLES = 50;
+const MAX_SQL = 100_000;
+const NAME = /^[A-Za-z][A-Za-z0-9_]{0,62}$/;
+
+function parseSqlTables(raw) {
+  if (Array.isArray(raw)) return raw;
+  try {
+    const list = JSON.parse(raw || '[]');
+    return Array.isArray(list) ? list.filter((t) => t && typeof t.name === 'string' && typeof t.sql === 'string') : [];
+  } catch { return []; }
+}
+
+// The SQL with its literals, quoted names and comments blanked out: what is
+// left is the structure — keywords and the semicolons that end statements.
+function structureOf(sql) {
+  return String(sql)
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/'(?:[^']|'')*'/g, "''")
+    .replace(/"(?:[^"]|"")*"/g, '""')
+    .replace(/`[^`]*`/g, '``')
+    .replace(/\[[^\]]*\]/g, '[]');
+}
+
+// One read query, its trailing semicolon dropped; or an error in words.
+function cleanSql(sql) {
+  const text = String(sql || '').trim().replace(/;\s*$/, '').trim();
+  if (!text) return { error: 'The query is empty.' };
+  if (text.length > MAX_SQL) return { error: `The query is longer than ${MAX_SQL.toLocaleString('en-US')} characters.` };
+  const shape = structureOf(text).trim();
+  if (shape.includes(';')) return { error: 'Write one query only: no semicolon between statements.' };
+  if (!/^\(?\s*(select|with)\b/i.test(shape)) return { error: 'A SQL table is a read query: it starts with SELECT or WITH.' };
+  return { sql: text };
+}
+
+/**
+ * Checks a list sent by the editor. `existing`: the names of the database's own
+ * tables, which a SQL table may not hide.
+ * @returns {{ tables: {name, sql}[], errors: string[] }}
+ */
+function validateSqlTables(list, { existing = [] } = {}) {
+  const errors = [];
+  if (!Array.isArray(list)) return { tables: [], errors: ['sqlTables must be a list'] };
+  if (list.length > MAX_TABLES) errors.push(`At most ${MAX_TABLES} SQL tables per connection.`);
+  const taken = new Set(existing.map((n) => String(n).toLowerCase()));
+  const seen = new Set();
+  const tables = [];
+  for (const [i, t] of list.slice(0, MAX_TABLES).entries()) {
+    const name = String((t && t.name) || '').trim();
+    const label = name || `SQL table ${i + 1}`;
+    if (!NAME.test(name)) { errors.push(`${label}: a name starts with a letter and holds letters, digits and _ only (64 at most).`); continue; }
+    const key = name.toLowerCase();
+    if (seen.has(key)) { errors.push(`${name}: two SQL tables have this name.`); continue; }
+    if (taken.has(key)) { errors.push(`${name}: the database already has a table of this name.`); continue; }
+    seen.add(key);
+    const { sql, error } = cleanSql(t && t.sql);
+    if (error) { errors.push(`${name}: ${error}`); continue; }
+    tables.push({ name, sql });
+  }
+  return { tables, errors };
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The SQL tables a statement names (a word of it, quoted or not).
+function namedIn(sql, tables) {
+  const shape = String(sql);
+  return tables.filter((t) => new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(t.name)}($|[^A-Za-z0-9_])`, 'i').test(shape));
+}
+
+// `sql` with the SQL tables it names put first as common table expressions.
+// A statement opening on its own WITH gets them added to its list; a
+// CREATE TABLE … AS (a rollup kept in the source) gets them after its AS.
+function withSqlTables(sql, tables, dbType) {
+  const used = namedIn(sql, tables);
+  if (!used.length) return sql;
+  const ctes = used.map((t) => `${quoteIdent(t.name, dbType)} AS (${t.sql})`).join(', ');
+  const ddl = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP(?:ORARY)?\s+)?TABLE\s+\S+\s+AS\s+)([\s\S]*)$/i.exec(sql);
+  if (ddl) return ddl[1] + withSqlTables(ddl[2], used, dbType);
+  const own = /^(\s*WITH\s+(?:RECURSIVE\s+)?)([\s\S]*)$/i.exec(sql);
+  if (own) return `${own[1]}${ctes}, ${own[2]}`;
+  return `WITH ${ctes} ${sql}`;
+}
+
+// At most `n` rows of a SQL table, in the database's own SQL.
+function previewSql(table, dbType, n = 20) {
+  const name = quoteIdent(table.name, dbType);
+  const caps = capabilities(dbType);
+  if (caps.quoting === 'bracket') return withSqlTables(`SELECT TOP (${n}) * FROM ${name}`, [table], dbType);
+  if (caps.pagination === 'fetch') return withSqlTables(`SELECT * FROM ${name} FETCH FIRST ${n} ROWS ONLY`, [table], dbType);
+  return withSqlTables(`SELECT * FROM ${name} LIMIT ${n}`, [table], dbType);
+}
+
+// The type a value reads as, for a SQL table's columns (read from its rows:
+// the drivers do not all say the types of a query's columns).
+function typeOfValue(v) {
+  if (v === null || v === undefined) return null;
+  if (v && typeof v === 'object' && 'value' in v && !(v instanceof Date)) v = v.value;
+  if (typeof v === 'boolean') return 'boolean';
+  if (typeof v === 'bigint' || (typeof v === 'number' && Number.isInteger(v))) return 'bigint';
+  if (typeof v === 'number') return 'double';
+  if (v instanceof Date) return 'timestamp';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return 'date';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v)) return 'timestamp';
+  return 'varchar';
+}
+
+function columnsFromRows(rows) {
+  const names = [];
+  for (const r of rows) for (const k of Object.keys(r || {})) if (!names.includes(k)) names.push(k);
+  return names.map((name) => {
+    const found = rows.map((r) => typeOfValue(r[name])).find(Boolean);
+    return { column_name: name, data_type: found || 'varchar', is_nullable: 'YES' };
+  });
+}
+
+/**
+ * The connector of a source with SQL tables: lists them with the database's
+ * tables, reads their columns from their first rows, and gives every query
+ * the ones it names. The rest is the source's own connector.
+ */
+function withSqlTablesConnector(conn, datasource) {
+  const tables = parseSqlTables(datasource.sql_tables);
+  if (!tables.length || !conn) return conn;
+  const dbType = datasource.db_type;
+  const find = (name) => tables.find((t) => t.name.toLowerCase() === String(name).toLowerCase());
+  const wrapped = {
+    ...conn,
+    query: (q, ...rest) => conn.query(withSqlTables(q, tables, dbType), ...rest),
+    getTables: async (...args) => {
+      const own = await conn.getTables(...args);
+      return [...own, ...tables.map((t) => t.name).filter((n) => !own.includes(n))];
+    },
+    getColumns: async (name, ...rest) => {
+      const t = find(name);
+      if (!t) return conn.getColumns(name, ...rest);
+      const rows = await conn.query(previewSql(t, dbType, 100));
+      if (!rows.length) throw new Error(`The SQL table ${t.name} returns no row: its columns cannot be read. Make it return at least one row.`);
+      return columnsFromRows(rows);
+    },
+  };
+  if (typeof conn.queryCancellable === 'function') {
+    wrapped.queryCancellable = (q, ...rest) => conn.queryCancellable(withSqlTables(q, tables, dbType), ...rest);
+  }
+  if (typeof conn.executeDDL === 'function') {
+    wrapped.executeDDL = (q, ...rest) => conn.executeDDL(withSqlTables(q, tables, dbType), ...rest);
+  }
+  // Keys a SQL table cannot declare: only the database's own.
+  return wrapped;
+}
+
+module.exports = {
+  parseSqlTables, cleanSql, validateSqlTables, withSqlTables, previewSql,
+  columnsFromRows, withSqlTablesConnector, structureOf, MAX_TABLES,
+};

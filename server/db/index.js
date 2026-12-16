@@ -170,6 +170,8 @@ safeMigrate(`CREATE TABLE IF NOT EXISTS model_source_copies (
   FOREIGN KEY (model_id) REFERENCES models(id) ON DELETE CASCADE,
   FOREIGN KEY (datasource_id) REFERENCES datasources(id) ON DELETE CASCADE
 )`);
+// Tables of a database connection written as a read query (utils/sqlTables.js).
+safeMigrate("ALTER TABLE datasources ADD COLUMN sql_tables TEXT NOT NULL DEFAULT '[]'");
 // How often those copies are made again: manual, hourly, daily or weekly.
 safeMigrate("ALTER TABLE models ADD COLUMN copy_refresh TEXT NOT NULL DEFAULT 'daily'");
 // A retired DuckDB file Windows would not let go of yet (utils/duckdbFiles.js).

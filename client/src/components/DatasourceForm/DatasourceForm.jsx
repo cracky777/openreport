@@ -7,6 +7,8 @@ import FileImportDialog from '../FileImportDialog/FileImportDialog';
 import { FILE_IMPORT_ACCEPT } from '../../utils/sourceFiles';
 import ConnectorIcon from '../AppShell/ConnectorIcon';
 import { missingRequired, missingMessage } from '../../utils/datasourceRequired';
+import SqlTablesEditor from './SqlTablesEditor';
+import { sqlTableProblem } from '../../utils/sqlTables';
 
 const _hs0 = { display: 'flex', gap: 12 };
 const _hs1 = { flex: 1 };
@@ -195,6 +197,11 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
     if (empty.length) {
       setMissing(empty);
       setTestResult({ success: false, title: 'Some required fields are empty', message: missingMessage(empty, 'save') });
+      return;
+    }
+    const sqlIssue = !isFileSource && (form.sqlTables || []).map((t) => [t, sqlTableProblem(t, form.sqlTables)]).find(([, why]) => why);
+    if (sqlIssue) {
+      setTestResult({ success: false, title: 'A SQL table cannot be saved', message: `${sqlIssue[0].name || 'A SQL table'}: ${sqlIssue[1]}` });
       return;
     }
     if (isFileSource && !dbFile && !editingId) {
@@ -508,6 +515,16 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
               : 'A DuckDB (.duckdb) or SQLite (.db, .sqlite) file. Every table it contains becomes a table of this source.'}
           </div>
         </Field>
+      )}
+
+      {!isFileSource && (
+        <SqlTablesEditor
+          tables={form.sqlTables || []}
+          onChange={(list) => setForm((prev) => ({ ...prev, sqlTables: list }))}
+          preview={async (name, sql) => (await (editingId
+            ? api.post(`/datasources/${editingId}/sql-tables/preview`, { name, sql })
+            : api.post('/datasources/sql-tables/preview', { name, sql, connection: form }))).data}
+        />
       )}
 
       {testResult && (
