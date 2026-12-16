@@ -4,6 +4,40 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.8.0 — 2026-12-16
+
+- **One model on several sources.** A data model can combine a database with
+  files or other databases. Each extra source is copied on a schedule (manual,
+  hourly, daily or weekly; up to `OPENREPORT_COPY_MAX_ROWS` rows a table,
+  1,000,000 by default) and joined to the rest; the model editor shows each
+  copy, its age and a Refresh button.
+- **SQL tables on a connection.** A connection's form has a SQL tables
+  section: write a read query, preview its rows, and it is listed with the
+  database's tables, run live in every query. Only `SELECT` / `WITH` queries
+  are accepted; anything that writes, locks or changes the session is
+  refused. For a real guarantee, connect with a read-only database account.
+- **Joins found by the AI.** Next to Detect relationships, Test with AI asks
+  the configured AI provider for the model's joins and the role of each table
+  (shown only when AI is set up). Detect relationships also matches keys
+  named with code, number or reference markers, with or without an
+  underscore (`CLIENT_NO`, `NUMCLI`, `CustomerId`…).
+- **The SQL behind a Let's Talk chart**, with the same button as on a report's
+  visuals.
+- **Each user's conversations are kept**, and every assistant can look back
+  through them; the Help assistant answers from inside every assistant.
+- **The report editor's assistant** changes a visual in place, defines the
+  measures it needs and follows the same rules as the studio.
+- **Drag the background** of Data Sources, Data Models and Reports to scroll,
+  or sideways to move to the next stage.
+- **The report's data model is a card** at the top of the Data panel, with an
+  Edit the model button.
+- Slicers load up to 1,000,000 values, and a date slicer filters on the days
+  picked.
+- Fixes: a model saved elsewhere is read again instead of being overwritten;
+  expression fields are quoted in each engine's own quotes; the expression
+  Test button works on model fields; a connection that cannot be saved or
+  tested says why.
+
 ## 0.7.1 — 2026-12-16
 
 - **The assistant waits as long as a query may run.** Its wait on the AI
