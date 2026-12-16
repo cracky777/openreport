@@ -35,7 +35,7 @@ function DataTable({ table }) {
   );
 }
 
-export default function WidgetPreview({ widget, model, reportId, settings, height, asTable = false, onData }) {
+export default function WidgetPreview({ widget, model, reportId, settings, height, asTable = false, onData, onSql }) {
   const boxRef = useRef(null);
   const [width, setWidth] = useState(0);
   const decor = DECOR.has(widget.type);
@@ -44,6 +44,10 @@ export default function WidgetPreview({ widget, model, reportId, settings, heigh
   const { data, loading, error } = decor ? { data: decorData, loading: false, error: null } : fetched;
   // The rows it draws, to whoever exports them (Let's Talk's menu).
   useEffect(() => { if (onData) onData(data?._rowCount ? data : null); }, [onData, data]);
+  // The SQL it ran, or how to ask for it (Let's Talk's "View SQL query").
+  const sqlSource = decor ? null : { sql: fetched.data?._sql || null, body: fetched.sqlOnly || null };
+  const sqlKey = sqlSource ? `${sqlSource.sql || ''}|${sqlSource.body ? 1 : 0}` : '';
+  useEffect(() => { if (onSql) onSql(sqlSource); }, [onSql, sqlKey]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on what it holds
   const h = height || (decor ? DECOR_HEIGHT : PREVIEW_HEIGHTS[widget.type] || DEFAULT_HEIGHT);
 
   useEffect(() => {

@@ -15,7 +15,9 @@ const PREVIEW_ROW_LIMIT = 200;
  * "what does this visual show", not "what does it show under the selection I
  * happen to have".
  *
- * @returns {{ data: object|null, loading: boolean, error: string|null }}
+ * @returns {{ data: object|null, loading: boolean, error: string|null, sqlOnly?: object|null }}
+ *          `sqlOnly`: the body that asks the server for the SQL alone, when the answer
+ *          came without it (served from the rollup cache)
  */
 export function useWidgetPreview(widget, { model, reportId, settings, enabled = true }) {
   const [state, setState] = useState({ data: null, loading: enabled, error: null });
@@ -52,13 +54,13 @@ export function useWidgetPreview(widget, { model, reportId, settings, enabled = 
           widget: capped, rows: res.data?.rows, meta, effectiveModel: model,
           colorRes, totalRes, n1Res, comboLineRes, periodRes,
           totalComponents: res.data?.totalComponents || null,
-          sql: null,
+          sql: res.data?.sql || null,
         });
-        setState({ data, loading: false, error: null });
+        setState({ data, loading: false, error: null, sqlOnly: bodies.sqlOnly || null });
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        setState({ data: null, loading: false, error: err?.response?.data?.error || err?.message || 'Query failed' });
+        setState({ data: null, loading: false, error: err?.response?.data?.error || err?.message || 'Query failed', sqlOnly: bodies.sqlOnly || null });
       });
 
     return () => controller.abort();

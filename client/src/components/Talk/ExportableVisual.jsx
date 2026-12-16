@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
-import { TbDots, TbPhoto, TbFileTypeCsv, TbTableExport } from 'react-icons/tb';
+import { createPortal } from 'react-dom';
+import { TbDots, TbPhoto, TbFileTypeCsv, TbTableExport, TbCode } from 'react-icons/tb';
+import api from '../../utils/api';
+import SqlViewerModal from '../Canvas/SqlViewerModal';
 import WidgetPreview from '../AiPanel/WidgetPreview';
 import { sheetOf, toCsv, fileNameOf } from '../../utils/visualExport';
 import { toast } from '../Toast/toast';
@@ -13,19 +16,31 @@ import { toast } from '../Toast/toast';
 // four visuals gives four menus, never one file of four shapes.
 
 const wrapStyle = { position: 'relative' };
-const dotsBtn = (shown) => ({
+// The SQL button as on a report's widgets (Canvas/WidgetItem): the same round
+// button, the same icon, at the same place — top right; the menu under it,
+// where a report's widget has its refresh.
+const sqlBtn = (shown) => ({
   position: 'absolute', top: 6, right: 6, zIndex: 2,
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  width: 24, height: 24, borderRadius: 12, padding: 0,
+  border: '1px solid var(--border-default)', background: 'var(--bg-panel)',
+  color: 'var(--text-secondary)', cursor: 'pointer',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+  opacity: shown ? 1 : 0, pointerEvents: shown ? 'auto' : 'none', transition: 'opacity 0.12s',
+});
+const dotsBtn = (shown, below) => ({
+  position: 'absolute', top: below ? 36 : 6, right: 6, zIndex: 2,
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 22, padding: 0,
   border: '1px solid var(--border-default)', borderRadius: 6, cursor: 'pointer',
   background: 'var(--bg-panel)', color: 'var(--text-secondary)',
   boxShadow: '0 1px 2px rgba(15,23,42,0.10)',
   opacity: shown ? 1 : 0, pointerEvents: shown ? 'auto' : 'none', transition: 'opacity 0.12s',
 });
-const menuStyle = {
-  position: 'absolute', top: 32, right: 6, zIndex: 3, minWidth: 170, padding: '4px 0',
+const menuStyle = (below) => ({
+  position: 'absolute', top: below ? 62 : 32, right: 6, zIndex: 3, minWidth: 170, padding: '4px 0',
   background: 'var(--bg-panel)', border: '1px solid var(--border-default)', borderRadius: 8,
   boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-};
+});
 const itemStyle = {
   display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '7px 12px',
   border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 12.5,
@@ -39,6 +54,10 @@ export default function ExportableVisual({ widget, model, settings, height, asTa
   const [data, setData] = useState(null);
   const [hovered, setHovered] = useState(false);
   const [open, setOpen] = useState(false);
+  // The query behind the visual, as the editor's widgets show it.
+  const [sqlSource, setSqlSource] = useState(null);
+  const [sqlShown, setSqlShown] = useState(undefined); // undefined: closed · null: loading · string
+  const hasSql = !!(sqlSource?.sql || sqlSource?.body);
   const name = fileNameOf(widget.config?.title);
   const sheet = sheetOf(data, widget.config?.xAxisTitle);
 
@@ -62,6 +81,19 @@ export default function ExportableVisual({ widget, model, settings, height, asTa
       toast('The image could not be made');
     }
   };
+  const showSql = async () => {
+    setOpen(false);
+    if (sqlSource?.sql) { setSqlShown(sqlSource.sql); return; }
+    setSqlShown(null);
+    try {
+      // Served from the rollup cache, the answer carries no SQL: the server
+      // assembles it again without running it.
+      const res = sqlSource?.body && model?.id ? await api.post(`/models/${model.id}/query`, sqlSource.body) : null;
+      setSqlShown(res?.data?.sql || '');
+    } catch {
+      setSqlShown('');
+    }
+  };
   const exportCsv = () => {
     setOpen(false);
     saveAs(new Blob([toCsv(sheet)], { type: 'text/csv;charset=utf-8' }), `${name}.csv`);
@@ -75,12 +107,19 @@ export default function ExportableVisual({ widget, model, settings, height, asTa
 
   return (
     <div ref={wrapRef} style={wrapStyle} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-      <WidgetPreview widget={widget} asTable={asTable} model={model} settings={settings} height={height} onData={setData} />
-      <button style={dotsBtn(hovered || open)} onClick={() => setOpen((o) => !o)} title="More options" aria-label="More options" aria-expanded={open}>
+      <WidgetPreview widget={widget} asTable={asTable} model={model} settings={settings} height={height} onData={setData} onSql={setSqlSource} />
+      {hasSql && (
+        <button style={sqlBtn(hovered || open)} onClick={showSql} title="View the SQL query" aria-label="View the SQL query"
+          onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--accent-primary)'; e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.borderColor = 'var(--border-default)'; }}>
+          <TbCode size={14} />
+        </button>
+      )}
+      <button style={dotsBtn(hovered || open, hasSql)} onClick={() => setOpen((o) => !o)} title="More options" aria-label="More options" aria-expanded={open}>
         <TbDots size={15} />
       </button>
       {open && (
-        <div style={menuStyle} role="menu">
+        <div style={menuStyle(hasSql)} role="menu">
           <button role="menuitem" style={itemStyle} onMouseEnter={hoverOn} onMouseLeave={hoverOff} onClick={exportPng}><TbPhoto size={15} /> Export PNG</button>
           {sheet && (
             <>
@@ -90,6 +129,7 @@ export default function ExportableVisual({ widget, model, settings, height, asTa
           )}
         </div>
       )}
+      {sqlShown !== undefined && createPortal(<SqlViewerModal sql={sqlShown} onClose={() => setSqlShown(undefined)} />, document.body)}
     </div>
   );
 }
