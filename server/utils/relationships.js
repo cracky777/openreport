@@ -10,7 +10,29 @@
 
 const { makesLoop, secondPath, joinedPair } = require('./joinChecks');
 
-const MARKERS = new Set(['id', 'pk', 'fk']);
+// Words that make a column a key: id, pk, fk, and the code / number /
+// reference ways of naming one (code_client, num_facture, no_commande, ref_article).
+const MARKERS = new Set(['id', 'pk', 'fk', 'code', 'num', 'numero', 'no', 'nr', 'ref']);
+// What a code names that is no thing of the model: code_postal, zip_code, area_code.
+const NOT_KEYS = new Set(['postal', 'zip', 'post', 'area', 'error', 'http', 'response', 'return']);
+
+// A marker glued to the name, in a column of one piece ("idclient",
+// "CLIENTID", "codeclient", "numfacture", "CLIENTREF"): what it names, or
+// null. Ordinary words that only look so are left out: valid, paid, liquid,
+// android, identity, number, reference, refund, barcode…
+const GLUED = [
+  { re: /^(?:id|pk|fk)([a-z]{3,})$/, deny: /^(?:ident|idea|idle|idol|idiom|idem)/ },
+  { re: /^([a-z]{3,})(?:id|pk|fk)$/, deny: /(?:oid|aid)$|^(?:valid|invalid|liquid|solid|hybrid|rapid|fluid|humid|avoid|acid|rigid|vivid|timid|cupid|stupid|lucid|pyramid|squid|grid|void)$/ },
+  { re: /^(?:code|numero|num|ref)([a-z]{4,})$/, deny: /^(?:codecs?$|codename|numbers?$|numeric|numeral|numeros?$|refer|refund|refresh|refill|reform|refle|refus|refine|refug|refrain|refri)/ },
+  { re: /^([a-z]{3,})(?:code|numero|num|ref)$/, deny: /^(?:bar|zip|post|area|qr|err|status|http|response|return|unicode|encode|decode|source)/ },
+];
+function gluedKey(word) {
+  for (const { re, deny } of GLUED) {
+    const m = re.exec(word);
+    if (m && !deny.test(word)) return m[1];
+  }
+  return null;
+}
 // Codes that identify a thing by themselves: `sku` in a stock file and in its
 // reorder thresholds is the product (Karim's two files did not join).
 const IDENTIFIERS = new Set(['sku', 'ean', 'gtin', 'upc', 'isbn', 'siren', 'siret', 'iban', 'imei', 'vin']);
@@ -42,14 +64,17 @@ function tableBase(table) {
 }
 
 // A key column and what it names: "customer_id" → { base: 'customer' };
-// "id" → { base: '' }; "amount" → null. A name written in one piece
-// ("customerid") only counts when what is left names a table (`bases`).
+// "id" → { base: '' }; "amount" → null. A name written in one piece counts
+// when its marker is plain (idclient, CLIENTID, codeclient: gluedKey) or when
+// what is left names a table (`bases`: noclient next to a clients table —
+// "no" glued is too often a word of its own: nombre, note, normal).
 function keyOf(column, bases) {
   const ws = words(column);
   if (!ws.length) return null;
   if (ws.some((w) => MARKERS.has(w))) {
     const rest = ws.filter((w) => !MARKERS.has(w));
     if (rest.length) rest[rest.length - 1] = singular(rest[rest.length - 1]);
+    if (rest.some((w) => NOT_KEYS.has(w))) return null;
     return { base: rest.join('_') };
   }
   if (ws.length === 1 && IDENTIFIERS.has(ws[0])) return { base: ws[0] };
@@ -57,8 +82,10 @@ function keyOf(column, bases) {
   // its key: Léa's activities and her clients' fees did not join.
   if (ws.length === 1 && bases.has(singular(ws[0]))) return { base: singular(ws[0]) };
   if (ws.length === 1) {
-    const m = /^(id|pk|fk)?(.+?)(id|pk|fk)?$/.exec(ws[0]);
+    const m = /^(id|pk|fk|code|numero|num|ref|no|nr)?(.+?)(id|pk|fk|code|numero|num|ref|no|nr)?$/.exec(ws[0]);
     if (m && (m[1] || m[3]) && bases.has(singular(m[2]))) return { base: singular(m[2]) };
+    const glued = gluedKey(ws[0]);
+    if (glued && !NOT_KEYS.has(glued)) return { base: singular(glued) };
   }
   return null;
 }

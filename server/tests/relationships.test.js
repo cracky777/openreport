@@ -134,7 +134,8 @@ test('by name: the date columns of the other tables point at the calendar, one j
     roles: { entries: 'fact', calendar: 'dimension', accounts: 'dimension' },
     byName: true,
   });
-  expect(pairs(r.joins)).toEqual(['bp__budget.Date>calendar.Date']);
+  // CompteNum, the account number, joins the entries to their accounts too.
+  expect(pairs(r.joins)).toEqual(['bp__budget.Date>calendar.Date', 'entries.CompteNum>accounts.CompteNum']);
   expect(r.joins[0]).toMatchObject({ cardinality: { from: '*', to: '1' }, reason: 'date' });
   expect(r.roles).toEqual({ bp__budget: 'fact' });
   expect(r.skipped).toEqual([]);
@@ -252,4 +253,31 @@ describe('a table named by a noun and its qualifier, opening on its key', () => 
     });
     expect(found.joins.map((j) => `${j.from_table}.${j.from_column}>${j.to_table}.${j.to_column}`)).toEqual(['lignes_tickets__lignes_tickets.ticket_id>tickets_caisse.ticket_id']);
   });
+});
+
+// Keys named with a code, a number or a reference, and markers glued to the
+// name: what legacy and French databases often hold.
+test('code, num, no, ref and glued markers make keys; ordinary words do not', () => {
+  const none = new Set();
+  for (const [c, base] of [
+    ['code_client', 'client'], ['num_facture', 'facture'], ['no_commande', 'commande'], ['ref_article', 'article'],
+    ['idclient', 'client'], ['IDCLIENT', 'client'], ['clientid', 'client'], ['CLIENTID', 'client'], ['fkproduit', 'produit'],
+    ['codeclient', 'client'], ['numfacture', 'facture'], ['clientcode', 'client'], ['ARTICLEREF', 'article'], ['numeroclient', 'client'],
+  ]) expect([c, keyOf(c, none)]).toEqual([c, { base }]);
+  for (const c of ['valid', 'paid', 'prepaid', 'liquid', 'android', 'identity', 'idea', 'number', 'numeric', 'reference', 'refund',
+    'codec', 'barcode', 'zipcode', 'code_postal', 'zip_code', 'nombre', 'notes', 'guid', 'uuid']) {
+    expect([c, keyOf(c, none)]).toEqual([c, null]);
+  }
+  // "no" glued only when the rest names a table.
+  expect(keyOf('noclient', none)).toBeNull();
+  expect(keyOf('noclient', new Set(['client']))).toEqual({ base: 'client' });
+});
+
+test('the same code column in a fact and a table it opens joins them', () => {
+  const r = detectRelationships({
+    tables: ['ventes', 'referentiel'],
+    columns: { ventes: ['date', 'CODECLIENT', 'montant'], referentiel: ['CODECLIENT', 'nom'] },
+    byName: true,
+  });
+  expect(pairs(r.joins)).toEqual(['ventes.CODECLIENT>referentiel.CODECLIENT']);
 });
