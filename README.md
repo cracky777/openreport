@@ -129,8 +129,13 @@ then serves the built frontend itself on port 3001, with the same environment va
   SQL Server, Azure SQL, BigQuery, DuckDB. Files: CSV, Excel (.xlsx), Parquet, JSON, TSV, SQLite, DuckDB,
   several of them in one model, reshaped by the assistant into facts and dimensions when they need it.
   Accounting books (FEC, SAF-T, DATEV, SIE, XAF…) become a ready-made Finance package.
+- **Several sources in one model**: join a database with files or with other databases. The extra sources are
+  copied on a schedule (hourly, daily, weekly or by hand) and queried together.
+- **SQL tables**: write a read query on a connection, preview its rows, and use it as a table of the database,
+  run live in every query. Only `SELECT` / `WITH` queries are accepted.
 - **A semantic model**: joins with cardinality, dimensions, measures, calculated columns, filtered measures with
-  CALCULATE semantics, same period last year, row-level security.
+  CALCULATE semantics, same period last year, row-level security. Joins are detected from the column names
+  (`customer_id`, `CustomerId`, `CLIENT_NO`…) or proposed by the AI.
 - **A free canvas and the charts you expect**: 15+ visual types (bar, line, combo, pie, scatter, pivot, table,
   waterfall, gauge, treemap, map, heatmap, slicers…), plus your own custom visuals. Free positioning,
   snap-to-grid, shapes, multi-page reports, themes, cross-filtering and cross-highlighting.
@@ -152,7 +157,8 @@ then serves the built frontend itself on port 3001, with the same environment va
 | Free-form, multi-page report canvas | ✅ | Grid dashboards | Grid dashboards | ✅ |
 | Semantic model (joins, measures) | ✅ | Partial | Datasets and metrics | ✅ |
 | Row-level security in the free edition | ✅ | Paid plans | ✅ | Licensed |
-| Built-in data preparation (ETL, like Power Query) | Files only | ❌ | ❌ | ✅ |
+| Combine several databases and files in one model | ✅ | ❌ | ❌ | ✅ |
+| Built-in data preparation (ETL, like Power Query) | Files, plus SQL queries on databases | ❌ | ❌ | ✅ |
 
 Metabase and Superset are mature, widely used projects with many more connectors and years of production use.
 If something in this table is wrong or out of date, please open an issue.
@@ -165,10 +171,10 @@ or [Issues](https://github.com/cracky777/openreport/issues/new/choose). Every re
 
 Known limits today:
 
-- No ETL for databases. There is no data preparation step like Power BI's Power Query (Edit queries) for tables
-  in a database: Open Report reads them as they are, so cleaning and merging happen upstream. Imported files are
-  the exception: the assistant can reshape them (headers, unpivot, types, dimensions), and the recipe replays on
-  every refresh.
+- No visual ETL for databases. There is no step-by-step data preparation like Power BI's Power Query for tables
+  in a database: to clean or merge them, write a SQL table (a read query) on the connection, or do it upstream.
+  Imported files can also be reshaped by the assistant (headers, unpivot, types, dimensions), and the recipe
+  replays on every refresh.
 - The pre-aggregation cache doesn't cover every measure. Non-additive ones and exotic SQL functions fall back to
   a live query against the source.
 - Pivot tables are computed client-side, so very large result sets will hurt.
