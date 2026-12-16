@@ -30,6 +30,7 @@ import { buildableSources } from '../utils/workspaceScope';
 import {
   isNumeric, isDateType, getColumnType, readOverride, writeOverride,
 } from '../utils/modelEditorHelpers';
+import { mergeModelSave, savedModelFields } from '../utils/mergeModelEdits';
 
 const _hs0 = { padding: 40, color: 'var(--text-disabled)' };
 const _hs1 = { height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
@@ -163,6 +164,10 @@ export default function ModelEditor() {
   const [domains, setDomains] = useState([]);
   const [catalogue, setCatalogue] = useState([]);
   const [datasource, setDatasource] = useState(null);
+  // The model as last read from the server: what a save merges the screen's
+  // changes against (utils/mergeModelEdits), so it does not erase what was
+  // saved meanwhile from elsewhere.
+  const savedBaseRef = useRef(null);
   const [model, setModel] = useState(null);
   const [tableSearch, setTableSearch] = useState('');
   const [tablesError, setTablesError] = useState(null);
@@ -235,6 +240,7 @@ export default function ModelEditor() {
       // Reload model (server preserves selected_tables/dimensions/measures/joins via COALESCE)
       const modelRes = await api.get(`/models/${id}`);
       const m = modelRes.data.model;
+      savedBaseRef.current = savedModelFields(m);
       // Fully resync local state — the model content itself is unchanged, only the datasource moves
       setModel(m);
       setSelectedTables(m.selected_tables || []);
@@ -274,6 +280,7 @@ export default function ModelEditor() {
       try {
         const modelRes = await api.get(`/models/${id}`);
         const m = modelRes.data.model;
+        savedBaseRef.current = savedModelFields(m);
         setModel(m);
         setName(m.name);
         setDescription(m.description || '');
@@ -739,6 +746,29 @@ export default function ModelEditor() {
     performSave();
   };
 
+  // Writes what the screen changed onto the model as saved now, then shows
+  // the result: fields added elsewhere since the editor opened (the AI
+  // studio's measures, Let's Talk's synonyms, another tab) appear instead of
+  // being erased.
+  const saveModel = async (screen) => {
+    const fresh = savedModelFields((await api.get(`/models/${id}`)).data.model);
+    const merged = savedBaseRef.current ? mergeModelSave(savedBaseRef.current, screen, fresh) : screen;
+    await api.put(`/models/${id}`, merged);
+    const saved = (await api.get(`/models/${id}`)).data.model;
+    const fields = savedModelFields(saved);
+    savedBaseRef.current = fields;
+    setModel(saved);
+    setDescription(fields.description);
+    setDomains(fields.domains);
+    setSelectedTables(fields.selected_tables);
+    setTablePositions(fields.table_positions);
+    setDimensions(fields.dimensions);
+    setMeasures(fields.measures);
+    setJoins(fields.joins);
+    setRls(fields.rls);
+    setColumnTypes(fields.column_types);
+  };
+
   const performSave = async () => {
     setSaveWarnings(null);
     setSaving(true);
@@ -755,7 +785,7 @@ export default function ModelEditor() {
         if (d.typeWarning) { const { typeWarning: _tw, ...rest } = d; return rest; }
         return d;
       });
-      await api.put(`/models/${id}`, {
+      await saveModel({
         name, description, domains, selected_tables: selectedTables,
         table_positions: tablePositions, dimensions: dimensionsToSave, measures, joins, rls,
         column_types: columnTypes,
@@ -800,7 +830,7 @@ export default function ModelEditor() {
     try {
       // Persist whatever the user has on screen first (so the new report
       // sees the freshly-flagged dimensions / measures, not stale data).
-      await api.put(`/models/${id}`, {
+      await saveModel({
         name, description, domains, selected_tables: selectedTables,
         table_positions: tablePositions, dimensions, measures, joins, rls,
         column_types: columnTypes,

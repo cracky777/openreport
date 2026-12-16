@@ -114,7 +114,11 @@ export default function AddFileCard({ proposal, initialFiles = [], onOutcome, on
   const confirm = async ({ askAssistant = false } = {}) => {
     setState('applying');
     try {
-      const { model, added, tables, columns, joins, roles } = found;
+      const { added, tables, columns, joins, roles } = found;
+      // The model as saved now: the review may have stayed open while it was
+      // saved from elsewhere, and this card writes whole lists.
+      let model = found.model;
+      try { model = (await api.get(`/models/${found.model.id}`)).data.model; } catch { /* unreadable now: the copy read for the review */ }
       const dimensions = [...(model.dimensions || [])];
       const measures = [...(model.measures || [])];
       for (const t of added) {
@@ -129,7 +133,7 @@ export default function AddFileCard({ proposal, initialFiles = [], onOutcome, on
         if (!positions[t]) positions[t] = placed(n++);
         if (roles[t] && !positions[t].tableType) positions[t] = { ...positions[t], tableType: roles[t] };
       }
-      await api.put(`/models/${model.id}`, { selected_tables: tables, dimensions, measures, joins: [...(model.joins || []), ...keptJoins], table_positions: positions });
+      await api.put(`/models/${model.id}`, { selected_tables: [...new Set([...(model.selected_tables || []), ...tables])], dimensions, measures, joins: [...(model.joins || []), ...keptJoins], table_positions: positions });
       finish('applied');
       onModelChanged?.();
       if (askAssistant) {

@@ -1167,7 +1167,10 @@ export default function DataPanel({ widgetId, widget, onUpdate, onUpdateSilent, 
                       try {
                         const promoted = { ...m };
                         delete promoted._source;
-                        const newModelMeasures = [...(model.measures || []).filter((x) => x._source !== 'report'), promoted];
+                        // Onto the model as saved now, not this panel's copy:
+                        // the copy may predate measures saved from elsewhere.
+                        const saved = (await api.get(`/models/${model.id}`)).data.model;
+                        const newModelMeasures = [...(saved.measures || []).filter((x) => x._source !== 'report' && x.name !== promoted.name), promoted];
                         await api.put(`/models/${model.id}`, { measures: newModelMeasures });
                         const remaining = ((settings && settings.extraMeasures) || []).filter((x) => x.name !== m.name);
                         if (typeof onSettingsChange === 'function') onSettingsChange({ ...(settings || {}), extraMeasures: remaining });
@@ -1586,8 +1589,10 @@ export default function DataPanel({ widgetId, widget, onUpdate, onUpdateSilent, 
                       delete promoted._source;
                       // Strip any leaked _source markers from the model dims
                       // we keep — they're an internal-only annotation.
-                      const cleanedModelDims = (model.dimensions || [])
-                        .filter((x) => x._source !== 'report')
+                      // Onto the model as saved now, not this panel's copy.
+                      const saved = (await api.get(`/models/${model.id}`)).data.model;
+                      const cleanedModelDims = (saved.dimensions || [])
+                        .filter((x) => x._source !== 'report' && x.name !== promoted.name)
                         .map((x) => { const c = { ...x }; delete c._source; return c; });
                       const newModelDims = [...cleanedModelDims, promoted];
                       await api.put(`/models/${model.id}`, { dimensions: newModelDims });
