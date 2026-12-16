@@ -101,6 +101,18 @@ describe('POST /api/ai/reports/:id/chat', () => {
     expect(JSON.stringify(res.body.proposals[0].widgets[0])).toContain('_calc.double');
   });
 
+  // Help is asked everywhere: beside a report, the assistant knows the user's
+  // role as the Help assistant does, and offers its cards to bring data in.
+  test('the report editor\'s assistant answers as the Help assistant would', async () => {
+    providers.chat.mockResolvedValueOnce(say('Steps…'));
+    await chat(owner, { ...ASK, messages: [{ role: 'user', text: 'How do I connect my CRM?' }] });
+    const { system, tools } = providers.chat.mock.calls[0][0];
+    expect(system).toContain("The user's app role is editor");
+    expect(system).toContain('connect_database opens the connection form');
+    const action = tools.find((t) => t.name === 'propose_action');
+    expect(JSON.stringify(action.parameters)).toContain('connect_database');
+  });
+
   // What the model read comes back to the client, which replays it in the
   // next turns: "among these" can then name them.
   test('cache reads come back with the answer, a miss explains the rule', async () => {

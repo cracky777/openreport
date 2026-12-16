@@ -400,3 +400,22 @@ describe('the model assistant reads the glossary and the calculated fields', () 
     expect(prompt).toContain('Margin rate (measure) · Zone label (dimension)');
   });
 });
+
+// Help is asked of the model assistant too: it says, as Help does, when the
+// user's role cannot do a thing.
+test('the model assistant knows the user\'s role', () => {
+  const { buildModelPrompt } = require('../utils/ai/modelAssistant');
+  const draft = cleanDraft({ tables: { sales: [{ column: 'amt', type: 'numeric' }] } });
+  const prompt = buildModelPrompt({ modelName: 'm', draft, topics: [{ id: 'x', title: 'X' }], canReadColumns: false, role: 'editor' });
+  expect(prompt).toContain("The user's app role is editor");
+});
+
+describe('actionsFor: the Help assistant\'s cards in every assistant', () => {
+  const { actionsFor, ACTIONS_FOR } = require('../utils/ai/actions');
+  test('for whoever may add data, never for a viewer', () => {
+    expect(actionsFor('editor', 'editor')).toEqual(expect.arrayContaining([...ACTIONS_FOR.editor, 'connect_database', 'import_file', 'build_model']));
+    expect(actionsFor('ask', 'admin').filter((a) => a === 'connect_database')).toHaveLength(1);
+    expect(actionsFor('editor', 'viewer')).toEqual(ACTIONS_FOR.editor);
+    expect(actionsFor('editor')).toEqual(ACTIONS_FOR.editor);
+  });
+});

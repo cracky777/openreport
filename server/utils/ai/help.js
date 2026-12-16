@@ -57,4 +57,17 @@ function readHelp(ids) {
   return { help: found.map((s) => s.body).join('\n\n').slice(0, MAX_ANSWER_CHARS) };
 }
 
-module.exports = { helpTopics, helpSections, readHelp, parseHelp, MAX_TOPICS };
+// What the Help assistant knows of the person it answers, said the same way by
+// every assistant: each one answers "how do I…?" from this guide, so each one
+// says, as Help does, when the user's role cannot do a thing, and who can.
+const APP_ROLES = ['admin', 'editor', 'viewer'];
+const appRole = (role) => (APP_ROLES.includes(role) ? role : 'viewer');
+function roleRule(role) {
+  return `- The user's app role is ${appRole(role)}. When the guide says their role cannot do something, say so and who can.`;
+}
+// Bringing data in, as the Help assistant offers it — for whoever may add
+// data (not a viewer), in every assistant that hands cards over.
+const HELP_ACTIONS = ['connect_database', 'import_file', 'build_model'];
+const HELP_ACTIONS_RULE = '- To bring data in, hand over a card with `propose_action`, even to a "how do I…?" — after the steps: connect_database opens the connection form (the user types the connection details there, never in the chat); import_file takes a file (say "send me the file"; never ask for its content in the chat); build_model builds a data model on a data source they already have. Put what they want in the end (a report, a model) in `request` when they said it.';
+
+module.exports = { helpTopics, helpSections, readHelp, parseHelp, MAX_TOPICS, APP_ROLES, appRole, roleRule, HELP_ACTIONS, HELP_ACTIONS_RULE };

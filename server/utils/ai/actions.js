@@ -34,6 +34,14 @@ const ACTIONS_FOR = {
   ask: ['schedule_cache_refresh', 'open_model_assistant', 'add_file_to_model', 'create_report', 'connect_database', 'import_file', 'talk_colors', 'remember_fields', 'add_map'],
   help: ['connect_database', 'import_file', 'build_model'],
 };
+// Every assistant that hands cards over also offers the Help assistant's way
+// to bring data in, to whoever may add data: "how do I connect my CRM?" asked
+// beside a report gets the steps and the card, as on the Help page.
+function actionsFor(kind, role) {
+  const own = ACTIONS_FOR[kind] || ACTIONS_FOR.editor;
+  if (role === 'viewer' || !['admin', 'editor'].includes(role)) return own;
+  return [...own, ...ACTIONS_FOR.help.filter((a) => !own.includes(a))];
+}
 // add_image: a card where the user drops the picture (a logo) the request
 // needs and the conversation lacks; the assistant then goes on with it.
 const OPENS_A_FORM = new Set(['connect_database', 'import_file', 'add_file_to_model', 'add_image']);
@@ -135,4 +143,4 @@ function validateActionProposal(args, { canEditModel = false, fileModel = false,
   };
 }
 
-module.exports = { validateActionProposal, ACTIONS, ACTIONS_FOR, FREQUENCIES, WEEKDAYS };
+module.exports = { validateActionProposal, actionsFor, ACTIONS, ACTIONS_FOR, FREQUENCIES, WEEKDAYS };

@@ -14,7 +14,7 @@ const { dimensionCardinality } = require('./cardinality');
 const { helpTopics, readHelp } = require('./help');
 const { validateWidgetsProposal, validateDesignProposal, validateVisualProposal } = require('./validateProposal');
 const { layoutNew, pageHeightOf, fillPage, COMPOSITIONS } = require('./arrangeLayout');
-const { validateActionProposal, ACTIONS_FOR } = require('./actions');
+const { validateActionProposal, actionsFor } = require('./actions');
 const { guidedLines, validateQuestion, validateUnderstood } = require('./guidedPath');
 const { formatOverrides, colorWidgets } = require('./dress');
 const { swatchesOf, talkColorsOf } = require('./talkTheme');
@@ -236,7 +236,7 @@ const PROPOSERS = {
     return { payload: { kind: 'design', summary, advice, colorScheme, ops, ...(pageHeight > ctx.page.height ? { pageHeight } : {}) }, errors, warnings, notes };
   },
   propose_action(args, ctx) {
-    const allowed = ACTIONS_FOR[ctx.mode === 'ask' ? 'ask' : 'editor'];
+    const allowed = ctx.allowedActions || actionsFor(ctx.mode === 'ask' ? 'ask' : 'editor');
     // What the user taught about the fields, with no visual to go with it.
     if (args && args.action === 'remember_fields' && allowed.includes('remember_fields')) {
       const { items, errors } = validateRemember(args.remember, ctx.effective);
@@ -411,7 +411,11 @@ async function runChat({ config, user, orgId, report, effective, messages: given
   if (studio) proposalTools.push(tools.reportChangesToolFor({ library, hasDate, assets }));
   // Reviewing a change it proposed: it may also take it back.
   if (studio && review) proposalTools.push(tools.UNDO_CHANGE);
-  proposalTools.push(ask ? tools.actionToolFor(ACTIONS_FOR.ask) : tools.PROPOSE_ACTION, tools.ASK_USER);
+  // The Help assistant's cards (connect a database, import a file, build a
+  // model) ride along for whoever may add data: help is asked everywhere.
+  const role = user && user.role;
+  const allowedActions = actionsFor(ask ? 'ask' : 'editor', role);
+  proposalTools.push(tools.actionToolFor(allowedActions), tools.ASK_USER);
   // "How do I…?" is asked in every mode: the user guide is one tool away.
   const topics = helpTopics();
   const helpTool = topics.length ? tools.helpToolFor(topics) : null;
@@ -460,6 +464,8 @@ async function runChat({ config, user, orgId, report, effective, messages: given
     library,
     hasDate,
     helpTopics: topics,
+    role,
+    helpActions: allowedActions.includes('connect_database'),
     businessLines: businessLines(effective),
     guidedLines: guidedLines(effective),
     studio,
@@ -542,7 +548,7 @@ async function runChat({ config, user, orgId, report, effective, messages: given
       if (call.name === 'propose_report' && wholeReport) reportTried = true;
       const confirmed = syncConfirmed(messages, call.args);
       const checked = PROPOSERS[call.name](call.args, {
-        effective, page, pageContext, canWriteVisuals, canEditModel, fileModel, sourceLabel, mode, library, cardinality, allowReport, widgetMeasures, review: studio && review, assets, reportId: report.id, modelId: report.model_id, colors, baseMaps,
+        effective, page, pageContext, canWriteVisuals, canEditModel, fileModel, sourceLabel, mode, library, cardinality, allowReport, widgetMeasures, allowedActions, review: studio && review, assets, reportId: report.id, modelId: report.model_id, colors, baseMaps,
         requireReport, filterSyncConfirmed: confirmed, talk: talk && ask,
         ...(call.name === 'propose_design_changes' ? designReading(call.args) : widgetReading(call.args, effective, messages)),
       });

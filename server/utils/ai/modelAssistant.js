@@ -16,7 +16,7 @@
 // steer a model into writing one.
 
 const providers = require('./providers');
-const { helpTopics, readHelp } = require('./help');
+const { helpTopics, readHelp, roleRule } = require('./help');
 const domains = require('./domains');
 const { MAX_DESCRIPTION } = require('../glossary');
 const { validateShape, describeShape, outputsOf } = require('../fileShape');
@@ -319,7 +319,7 @@ function validateHandOver(args) {
   return { payload: { kind: 'action', action: 'open_report_assistant', summary: typeof a.summary === 'string' ? a.summary.slice(0, 300) : '', request }, errors: [] };
 }
 
-function buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables = {}, canSample = false, report = false }) {
+function buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables = {}, canSample = false, report = false, role = null }) {
   const available = draft.available || [];
   const shapeable = Object.keys(fileTables).filter((t) => draft.tables[t]);
   const calendar = draftCalendar(draft);
@@ -347,6 +347,7 @@ function buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables
     '- Answer in the language of the user, in two short sentences at most. The card shows the changes: do not list them again.',
     ...(topics.length ? [
       '- A question about how to use OpenReport itself: call `read_help` and answer from what it returns only, as a short numbered list.',
+      roleRule(role),
       `Help topics: ${topics.map((t) => `${t.id} (${t.title})`).join(' · ')}`,
     ] : []),
     '',
@@ -409,7 +410,7 @@ async function readTableSample(args, draft, fileTables, getSample) {
  * rows of one of them, when the instance shares data values.
  * @returns {Promise<{reply: string, proposals: object[]}>}
  */
-async function runModelChat({ config, modelName, draft, messages, getColumns, fileTables = {}, getSample = null, report = false, catalogScope = null }, deps = {}) {
+async function runModelChat({ config, modelName, draft, messages, getColumns, fileTables = {}, getSample = null, report = false, catalogScope = null, role = null }, deps = {}) {
   const tools = require('./tools');
   const chat = deps.chat || providers.chat;
   const topics = helpTopics();
@@ -427,7 +428,7 @@ async function runModelChat({ config, modelName, draft, messages, getColumns, fi
   // The data catalog, when linked: where the SAVED model's fields come from.
   const catalog = await openMetadataKit(catalogScope || {}, deps);
   toolset.push(...catalog.tools);
-  const system = buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables, canSample, report }).concat(catalog.lines.map((l) => `\n${l}`).join(''));
+  const system = buildModelPrompt({ modelName, draft, topics, canReadColumns, fileTables, canSample, report, role }).concat(catalog.lines.map((l) => `\n${l}`).join(''));
   let repaired = false;
   let proposal = null;
   // One repair round, whichever card it was: the errors go back once.

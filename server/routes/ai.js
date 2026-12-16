@@ -501,7 +501,7 @@ router.post('/models/:modelId/model-chat', requireAuth, chatLimiter, async (req,
   // what belongs to a report is handed to its assistant instead of the editor.
   const saved = parseModel(modelRow);
   const catalogScope = openMetadata ? { om: openMetadata, modelId: modelRow.id, fields: [...(saved.dimensions || []), ...(saved.measures || [])] } : null;
-  return answer(req, res, { assistant: 'model', modelId: modelRow.id }, () => runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope }));
+  return answer(req, res, { assistant: 'model', modelId: modelRow.id }, () => runModelChat({ config, modelName: modelRow.name, draft, messages, getColumns, fileTables, getSample, report: req.body.report === true, catalogScope, role: req.user.role }));
 });
 
 // Help with the tool itself, for anyone who has the assistant — a viewer, or a

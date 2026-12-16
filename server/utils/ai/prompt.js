@@ -9,6 +9,7 @@ const { libraryLines } = require('./visualLibrary');
 const { pageLines } = require('./reportChanges');
 const { layoutIssues } = require('./layoutIssues');
 const { syncLines } = require('./filterSync');
+const { roleRule, HELP_ACTIONS_RULE } = require('./help');
 
 // Filters synced across pages (utils/ai/filterSync.js): asked by Jonathan,
 // the assistant may sync them, and the same filter on several pages is the
@@ -209,7 +210,7 @@ const DESIGNER_GUIDE = [
 // no legend.
 const GLOSSARY_LEGEND = 'Glossary, on some fields of the schema: `role` is the field\'s business meaning in the catalogue (domain.role, e.g. ecommerce.revenue — a measure role ends in a quantity, a date role is a date dimension), `synonyms` the words the users of this model call it by, `description` what the author says it holds. A request naming a synonym or a role means THAT field, whatever the language: prefer it to a field whose name merely looks alike.';
 
-function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, canQueryData, readsLive = false, canWriteVisuals, canEditModel = false, fileModel = false, sourceLabel = 'its data source', library = [], hasDate = true, helpTopics = [], businessLines = [], guidedLines = [], studio = false, assets = [], talk = false, baseMaps = [] }) {
+function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, canQueryData, readsLive = false, canWriteVisuals, canEditModel = false, fileModel = false, sourceLabel = 'its data source', library = [], hasDate = true, helpTopics = [], role = null, helpActions = false, businessLines = [], guidedLines = [], studio = false, assets = [], talk = false, baseMaps = [] }) {
   const ask = mode === 'ask';
   const rules = ask ? (talk ? [...TALK_RULES, ...ASK_RULES.slice(1)] : ASK_RULES) : [...(studio ? STUDIO_RULES : []), ...VISUALS_RULES, ...DESIGN_RULES];
   const lines = [
@@ -233,6 +234,9 @@ function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, c
     lines.push(
       '- A question about how to use OpenReport itself (where to click, how to schedule, share, export, connect a source, build a model…): call `read_help` with the topics that cover it, then answer from what it returns ONLY. Never name a page, menu or button it does not mention; when it does not cover the question, say so in one sentence. Here, and only here, give the steps as a short numbered list, one per line.',
       `Help topics: ${helpTopics.map((t) => `${t.id} (${t.title})`).join(' · ')}`,
+      // What the Help assistant knows and offers, said the same way here.
+      roleRule(role),
+      ...(helpActions ? [HELP_ACTIONS_RULE] : []),
     );
   }
   {
