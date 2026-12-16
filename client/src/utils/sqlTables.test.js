@@ -20,4 +20,10 @@ describe('sqlTableProblem', () => {
     expect(sqlTableProblem({ name: 'a', sql: 'SELECT 1; DROP TABLE t' })).toMatch(/One query only/);
     expect(sqlTableProblem({ name: 'a', sql: 'DELETE FROM t' })).toMatch(/starts with SELECT or WITH/);
   });
+  it('refuses what would change data, even hidden in a WITH, and lets data words through', () => {
+    expect(sqlTableProblem({ name: 'a', sql: 'WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x' })).toMatch(/DELETE is not allowed/);
+    expect(sqlTableProblem({ name: 'a', sql: 'SELECT * INTO t2 FROM t' })).toMatch(/INTO is not allowed/);
+    expect(sqlTableProblem({ name: 'a', sql: 'SELECT * FROM t FOR UPDATE' })).toMatch(/UPDATE is not allowed/);
+    expect(sqlTableProblem({ name: 'a', sql: `SELECT "update", update_date, 'insert' AS v FROM t -- DROP` })).toBeNull();
+  });
 });

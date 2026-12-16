@@ -33,6 +33,17 @@ function structureOf(sql) {
     .replace(/\[[^\]]*\]/g, '[]');
 }
 
+// Words that change the database or lock it, wherever they stand — a
+// PostgreSQL WITH can hide a DELETE … RETURNING, SELECT … INTO creates a table,
+// INTO OUTFILE writes a file, FOR UPDATE locks rows. Read on the structure
+// (structureOf): a quoted "update" column or a 'delete' text is no word of it.
+const WRITE_WORDS = /\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|REPLACE\s+INTO|INTO|DROP|CREATE|ALTER|TRUNCATE|RENAME|GRANT|REVOKE|CALL|EXEC|EXECUTE|COPY|VACUUM|ANALYZE|LOCK|UNLOCK|SET|DECLARE|BEGIN|COMMIT|ROLLBACK|FOR\s+SHARE|FOR\s+NO\s+KEY|LOAD|ATTACH|DETACH|PRAGMA)\b/i;
+
+function writeWordOf(sql) {
+  const m = WRITE_WORDS.exec(structureOf(sql));
+  return m ? m[1].replace(/\s+/g, ' ').toUpperCase() : null;
+}
+
 // One read query, its trailing semicolon dropped; or an error in words.
 function cleanSql(sql) {
   const text = String(sql || '').trim().replace(/;\s*$/, '').trim();
@@ -41,6 +52,8 @@ function cleanSql(sql) {
   const shape = structureOf(text).trim();
   if (shape.includes(';')) return { error: 'Write one query only: no semicolon between statements.' };
   if (!/^\(?\s*(select|with)\b/i.test(shape)) return { error: 'A SQL table is a read query: it starts with SELECT or WITH.' };
+  const word = writeWordOf(text);
+  if (word) return { error: `A SQL table only reads: ${word} is not allowed in it. (A column with that name goes in quotes.)` };
   return { sql: text };
 }
 
@@ -162,5 +175,5 @@ function withSqlTablesConnector(conn, datasource) {
 
 module.exports = {
   parseSqlTables, cleanSql, validateSqlTables, withSqlTables, previewSql,
-  columnsFromRows, withSqlTablesConnector, structureOf, MAX_TABLES,
+  columnsFromRows, withSqlTablesConnector, structureOf, writeWordOf, MAX_TABLES,
 };

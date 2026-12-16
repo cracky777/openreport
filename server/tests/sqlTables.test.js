@@ -59,6 +59,27 @@ describe('what a SQL table may be', () => {
     expect(bad.errors.join('\n')).toMatch(/orders: the database already has a table/);
     expect(bad.errors.join('\n')).toMatch(/empty: The query is empty/);
   });
+  test('nothing in it may change data, lock rows or write a file, even inside a WITH', () => {
+    const writes = {
+      'WITH x AS (DELETE FROM orders RETURNING *) SELECT * FROM x': 'DELETE',
+      'WITH x AS (INSERT INTO orders VALUES (1) RETURNING *) SELECT * FROM x': 'INSERT',
+      'WITH x AS (UPDATE orders SET amount = 0 RETURNING *) SELECT * FROM x': 'UPDATE',
+      'SELECT * INTO copy_of_orders FROM orders': 'INTO',
+      "SELECT region INTO OUTFILE '/tmp/x' FROM orders": 'INTO',
+      'SELECT * FROM orders FOR UPDATE': 'UPDATE',
+      'SELECT * FROM orders FOR SHARE': 'FOR SHARE',
+      'WITH x AS (SELECT 1) SELECT * FROM x WHERE 1 = (SELECT 1 FROM (MERGE INTO t USING s ON 1 = 1) m)': 'MERGE',
+    };
+    for (const [sql, word] of Object.entries(writes)) {
+      expect(sqlTables.cleanSql(sql).error).toMatch(new RegExp(`only reads: ${word} is not allowed`));
+    }
+    // Words of the data are no statements: names with an underscore, quoted names, texts, comments, functions.
+    for (const sql of [
+      'SELECT "update", update_date, created_at, deleted_flag FROM orders',
+      "SELECT 'delete me' AS note, REPLACE(region, 'a', 'b') AS r FROM orders -- DROP TABLE orders",
+      'SELECT [insert], `into` FROM orders /* TRUNCATE */',
+    ]) expect(sqlTables.cleanSql(sql).error).toBeUndefined();
+  });
 });
 
 describe('how a query gets the SQL tables it names', () => {
