@@ -337,7 +337,7 @@ const UNDO_CHANGE = {
  */
 const DECOR_PROPS = ['text', 'style', 'shape', 'fill', 'stroke', 'opacity', 'thickness', 'image', 'fit'];
 
-function widgetsToolFor({ library = [], withLayout = true, hasDate = true, assets = [], decor = true, measures = false, talk = false } = {}) {
+function widgetsToolFor({ library = [], withLayout = true, hasDate = true, assets = [], decor = true, measures = false, remember = measures, talk = false } = {}) {
   const base = PROPOSE_WIDGETS.parameters.properties.widgets.items;
   const { layout, ...rest } = base.properties;
   const properties = withLayout ? { ...rest, layout } : { ...rest };
@@ -366,9 +366,10 @@ function widgetsToolFor({ library = [], withLayout = true, hasDate = true, asset
     };
   }
   const items = { ...base, properties };
-  // A conversation with no report (Ask, Let's Talk) defines its measures here:
-  // it has no report tool to carry them.
-  const top = { ...PROPOSE_WIDGETS.parameters.properties, widgets: { ...PROPOSE_WIDGETS.parameters.properties.widgets, items }, ...(measures ? { measures: MEASURES_PARAM, remember: REMEMBER_PARAM } : {}), ...(talk ? { answer: ANSWER_PARAM } : {}) };
+  // Where no report tool carries them (Ask, Let's Talk, the report editor's
+  // assistant), measures are defined here. Remembering a field's meaning is
+  // Let's Talk's and Ask's.
+  const top = { ...PROPOSE_WIDGETS.parameters.properties, widgets: { ...PROPOSE_WIDGETS.parameters.properties.widgets, items }, ...(measures ? { measures: MEASURES_PARAM } : {}), ...(remember ? { remember: REMEMBER_PARAM } : {}), ...(talk ? { answer: ANSWER_PARAM } : {}) };
   return { ...PROPOSE_WIDGETS, parameters: { ...PROPOSE_WIDGETS.parameters, properties: top } };
 }
 

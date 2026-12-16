@@ -1469,7 +1469,35 @@ export default function Editor({ reportId } = {}) {
         ].filter(Boolean).join(' and '),
       };
     }
-    const result = applyWidgetsProposal(proposal, { ...pageStateRef.current, effectiveModel, widgetTypes: WIDGET_TYPES });
+    // Measures the card defines (a ratio, a variance… the assistant makes
+    // them here, as in the studio): on the model when this user may write it,
+    // as it is saved now, so every report on it has them; else on this
+    // report. Kept even if the visuals are undone, like the studio's.
+    const defined = Array.isArray(proposal.measures)
+      ? proposal.measures
+        .filter((m) => m.redefines || !(effectiveModel?.measures || []).some((x) => x.name === m.name))
+        .map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'redefines')))
+      : [];
+    if (defined.length) {
+      const replaced = (list) => (list || []).filter((m) => !defined.some((x) => x.name === m.name));
+      try {
+        if (model?.access === 'edit' || model?.access === 'manage') {
+          const saved = (await api.get(`/models/${model.id}`)).data.model;
+          await api.put(`/models/${model.id}`, { measures: [...replaced(saved.measures), ...defined] });
+          const after = (await api.get(`/models/${model.id}`)).data.model;
+          setModel(after);
+        } else {
+          setSettings((s) => ({ ...s, extraMeasures: [...replaced(s?.extraMeasures), ...defined] }));
+        }
+      } catch (err) {
+        toast(err.response?.data?.error || 'Could not save the measures this card defines');
+        return null;
+      }
+    }
+    const withDefined = defined.length
+      ? { ...effectiveModel, measures: [...(effectiveModel?.measures || []).filter((m) => !defined.some((x) => x.name === m.name)), ...defined] }
+      : effectiveModel;
+    const result = applyWidgetsProposal(proposal, { ...pageStateRef.current, effectiveModel: withDefined, widgetTypes: WIDGET_TYPES });
     if (result.error) {
       toast(result.error);
       return null;
@@ -1480,8 +1508,8 @@ export default function Editor({ reportId } = {}) {
     setLayoutAndWidgets(result.layout, result.widgets);
     // Formats for the measures the model leaves bare, under the report's own.
     if (proposal.measureOverrides && Object.keys(proposal.measureOverrides).length) setSettings((s) => withMeasureFormats(s, proposal));
-    return { note: 'Added to the page — Ctrl+Z to undo' };
-  }, [effectiveModel, setLayoutAndWidgets, report?.workspace_id, pages, currentPageIdx]);
+    return { note: defined.length ? `Added to the page with ${defined.length} new measure${defined.length > 1 ? 's' : ''} — Ctrl+Z takes the visuals off, the measures stay` : 'Added to the page — Ctrl+Z to undo' };
+  }, [effectiveModel, model, setLayoutAndWidgets, report?.workspace_id, pages, currentPageIdx]);
 
   // ── Frame-merge of adjacent visuals ─────────────────────────────────
   // Membership lives on each member's config.mergeGroup; the separator

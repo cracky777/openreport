@@ -137,7 +137,7 @@ const PROPOSERS = {
     // A conversation with no report (Ask, Let's Talk) defines the measures its
     // visuals need here. Their closed arguments travel too: the route that adds
     // a visual to a report compiles them again, never trusting a compiled one.
-    const measured = givenCtx.mode === 'ask' && Array.isArray(args && args.measures) ? validateMeasures(args.measures, givenCtx) : { measures: [], errors: [] };
+    const measured = (givenCtx.mode === 'ask' || givenCtx.widgetMeasures) && Array.isArray(args && args.measures) ? validateMeasures(args.measures, givenCtx) : { measures: [], errors: [] };
     const ctx = measured.measures.length ? { ...givenCtx, effective: { ...givenCtx.effective, measures: [...givenCtx.effective.measures, ...measured.measures] } } : givenCtx;
     const checked = validateWidgetsProposal(args, ctx);
     // Let's Talk: which part of the answer each visual follows, carried on the
@@ -394,7 +394,11 @@ async function runChat({ config, user, orgId, report, effective, messages: given
   // for its visuals AND its look: the request says which tool answers it,
   // the author no longer picks a mode first (asked by Jonathan).
   const ask = mode === 'ask';
-  const proposalTools = [tools.widgetsToolFor({ library, withLayout: !ask, hasDate, assets, decor: !ask, measures: ask, talk: talk && ask })];
+  // The report editor's assistant defines the measures its visuals need, as
+  // Ask and the studio do: a ratio asked there went back and forth between it
+  // and the model assistant, neither able to make it.
+  const widgetMeasures = ask || !allowReport;
+  const proposalTools = [tools.widgetsToolFor({ library, withLayout: !ask, hasDate, assets, decor: !ask, measures: widgetMeasures, remember: ask, talk: talk && ask })];
   if (!ask) proposalTools.push(tools.PROPOSE_DESIGN_CHANGES);
   if (canWriteVisuals) proposalTools.push(tools.PROPOSE_CUSTOM_VISUAL);
   // A whole report is made where there is none yet (the Assistant panel), or
@@ -538,7 +542,7 @@ async function runChat({ config, user, orgId, report, effective, messages: given
       if (call.name === 'propose_report' && wholeReport) reportTried = true;
       const confirmed = syncConfirmed(messages, call.args);
       const checked = PROPOSERS[call.name](call.args, {
-        effective, page, pageContext, canWriteVisuals, canEditModel, fileModel, sourceLabel, mode, library, cardinality, allowReport, review: studio && review, assets, reportId: report.id, modelId: report.model_id, colors, baseMaps,
+        effective, page, pageContext, canWriteVisuals, canEditModel, fileModel, sourceLabel, mode, library, cardinality, allowReport, widgetMeasures, review: studio && review, assets, reportId: report.id, modelId: report.model_id, colors, baseMaps,
         requireReport, filterSyncConfirmed: confirmed, talk: talk && ask,
         ...(call.name === 'propose_design_changes' ? designReading(call.args) : widgetReading(call.args, effective, messages)),
       });

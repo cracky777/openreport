@@ -82,6 +82,25 @@ describe('POST /api/ai/reports/:id/chat', () => {
     expect(ask.status).toBe(200);
   });
 
+  // A ratio asked beside a report went back and forth between this assistant
+  // and the model assistant, neither able to make it: here it defines the
+  // measures its visuals need, as Ask and the studio do. Remembering a
+  // field's meaning stays Let's Talk's.
+  test('the report editor\'s assistant defines the measures its visuals need', async () => {
+    providers.chat.mockResolvedValueOnce(call('propose_widgets', {
+      measures: [{ label: 'Double', kind: 'arithmetic', op: 'add', left: 'items.amt_sum', right: 'items.amt_sum' }],
+      widgets: [{ ...BAR, binding: { selectedDimensions: ['items.label'], selectedMeasures: ['_calc.double'] } }],
+    }));
+    const res = await chat(owner);
+    expect(res.status).toBe(200);
+    const tool = providers.chat.mock.calls[0][0].tools.find((t) => t.name === 'propose_widgets');
+    expect(Object.keys(tool.parameters.properties)).toEqual(expect.arrayContaining(['measures']));
+    expect(Object.keys(tool.parameters.properties)).not.toContain('remember');
+    expect(providers.chat.mock.calls[0][0].system).toContain('is YOURS');
+    expect(res.body.proposals[0].measures.map((m) => m.name)).toEqual(['_calc.double']);
+    expect(JSON.stringify(res.body.proposals[0].widgets[0])).toContain('_calc.double');
+  });
+
   // What the model read comes back to the client, which replays it in the
   // next turns: "among these" can then name them.
   test('cache reads come back with the answer, a miss explains the rule', async () => {
