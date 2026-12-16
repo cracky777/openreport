@@ -367,3 +367,10 @@ html[data-slide="to-build"]::view-transition-new(root) { animation-name: slide-i
   html[data-slide]::view-transition-old(root),
   html[data-slide]::view-transition-new(root) { animation: none; }
 }
+
+/* A connection form field left empty at Save. */
+.ds-field-invalid input,
+.ds-field-invalid textarea {
+  border-color: var(--state-danger) !important;
+  box-shadow: 0 0 0 3px var(--state-danger-soft);
+}

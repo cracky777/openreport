@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../utils/api';
 import { toast } from '../Toast/toast';
 import { handOver, DESCRIBE_MAX_AGE_MS } from '../../utils/assistantHandoff';
-import { TbLock, TbUpload } from 'react-icons/tb';
+import { TbLock, TbUpload, TbCircleCheck, TbAlertCircle } from 'react-icons/tb';
 import FileImportDialog from '../FileImportDialog/FileImportDialog';
 import { FILE_IMPORT_ACCEPT } from '../../utils/sourceFiles';
 import ConnectorIcon from '../AppShell/ConnectorIcon';
+import { missingRequired, missingMessage } from '../../utils/datasourceRequired';
 
 const _hs0 = { display: 'flex', gap: 12 };
 const _hs1 = { flex: 1 };
@@ -120,6 +121,9 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [saving, setSaving] = useState(false);
+  // The required fields left empty at the last Save, by label: Save used to
+  // stop on them without a word, and looked broken.
+  const [missing, setMissing] = useState([]);
   // DuckDB is a file, not a server: the form takes the file itself (DuckDB or
   // SQLite) and hands it to the import pipeline, which copies every table into
   // a managed DuckDB database. A path typed by hand would name a file on the
@@ -162,28 +166,41 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
       return next;
     });
     setTestResult(null);
+    setMissing([]);
   };
 
   const handleTest = async () => {
+    const empty = missingRequired(form, { isFileSource, forTest: true });
+    if (empty.length) {
+      setMissing(empty);
+      setTestResult({ success: false, title: 'Some required fields are empty', message: missingMessage(empty, 'test the connection') });
+      return;
+    }
     setTesting(true);
     setTestResult(null);
     try {
       const res = await api.post('/datasources/test', form);
-      setTestResult(res.data);
+      setTestResult(res.data?.success
+        ? { success: true, title: 'Connection successful', message: 'OpenReport reached the database with these settings. You can save it.' }
+        : { success: false, title: 'Connection failed', message: res.data?.message || 'The database did not answer.' });
     } catch (err) {
-      setTestResult({ success: false, message: err.response?.data?.error || 'Connection failed' });
+      setTestResult({ success: false, title: 'Connection failed', message: err.response?.data?.message || err.response?.data?.error || 'The server could not test this connection.' });
     } finally {
       setTesting(false);
     }
   };
 
   const handleSave = async () => {
-    if (!form.name) return;
-    if (isFileSource && !dbFile && !editingId) {
-      setTestResult({ success: false, message: 'Pick a database file (.duckdb, .db, .sqlite).' });
+    const empty = missingRequired(form, { isFileSource });
+    if (empty.length) {
+      setMissing(empty);
+      setTestResult({ success: false, title: 'Some required fields are empty', message: missingMessage(empty, 'save') });
       return;
     }
-    if (!isFileSource && !form.dbName) return;
+    if (isFileSource && !dbFile && !editingId) {
+      setTestResult({ success: false, title: 'No database file', message: 'Pick a database file (.duckdb, .db, .sqlite).' });
+      return;
+    }
     setSaving(true);
     try {
       if (isFileSource && dbFile) {
@@ -197,17 +214,20 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
         const res = editingId
           ? await api.put(`/upload/${editingId}`, formData, { headers })
           : await api.post('/upload', formData, { headers });
+        toast(`Data source “${form.name.trim()}” ${editingId ? 'updated' : 'saved'}`, 'success');
         onSaved?.({ datasource: res.data?.datasource, isNew: !editingId });
       } else if (editingId) {
         const res = await api.put(`/datasources/${editingId}`, form);
+        toast(`Connection “${form.name.trim()}” updated`, 'success');
         onSaved?.({ datasource: res.data?.datasource || { id: editingId, ...form }, isNew: false });
       } else {
         const res = await api.post('/datasources', workspaceId ? { ...form, workspaceId } : form);
+        toast(`Connection “${form.name.trim()}” saved`, 'success');
         onSaved?.({ datasource: res.data?.datasource, isNew: true });
       }
     } catch (err) {
       console.error(err);
-      setTestResult({ success: false, message: err.response?.data?.error || 'Save failed' });
+      setTestResult({ success: false, title: 'Save failed', message: err.response?.data?.error || 'The connection could not be saved.' });
     } finally {
       setSaving(false);
     }
@@ -267,7 +287,7 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
 
   return (
     <div>
-      <Field label="Name">
+      <Field label="Name" required invalid={missing.includes('Name')}>
         <input style={inputStyle} value={form.name} onChange={(e) => updateForm('name', e.target.value)} placeholder="My database" />
       </Field>
 
@@ -277,16 +297,19 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
       {!dbTypeMeta?.noHost && (
         <>
           <div style={_hs0}>
-            <Field label="Host" style={_hs1}>
+            <Field label="Host" style={_hs1} required invalid={missing.includes('Host')}>
               <input style={inputStyle} value={form.host} onChange={(e) => updateForm('host', e.target.value)} />
             </Field>
             <Field label="Port" style={_hs2}>
               <input style={inputStyle} type="number" value={form.port} onChange={(e) => updateForm('port', parseInt(e.target.value))} />
             </Field>
           </div>
-          <Field label="Database name">
-            <input style={inputStyle} value={form.dbName} onChange={(e) => updateForm('dbName', e.target.value)} />
-          </Field>
+          {/* Oracle names it Service name, in its own section below. */}
+          {form.dbType !== 'oracle' && (
+            <Field label="Database name" required invalid={missing.includes('Database name')}>
+              <input style={inputStyle} value={form.dbName} onChange={(e) => updateForm('dbName', e.target.value)} />
+            </Field>
+          )}
           <div style={_hs3}>
             <Field label="User" style={_hs4}>
               <input style={inputStyle} value={form.dbUser} onChange={(e) => updateForm('dbUser', e.target.value)} />
@@ -320,7 +343,7 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
       {/* BigQuery fields */}
       {form.dbType === 'bigquery' && (
         <>
-          <Field label="Project ID">
+          <Field label="Project ID" required invalid={missing.includes('Project ID')}>
             <input style={inputStyle} value={form.dbName} onChange={(e) => updateForm('dbName', e.target.value)} placeholder="my-gcp-project" />
           </Field>
           <Field label="Dataset">
@@ -341,6 +364,14 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
               placeholder={editingId
                 ? 'Leave blank to keep the existing key'
                 : '{"type":"service_account","project_id":"..."}'} />
+            {/* Without a key the BigQuery client falls back on the Application
+                Default Credentials of the machine the OpenReport SERVER runs
+                on — not of the person's laptop, and a Docker container has none
+                unless they were mounted into it. */}
+            <div style={fieldHint}>
+              Left empty, OpenReport signs in with the Google credentials of the machine its server runs on
+              (Application Default Credentials), not those of your computer. A Docker install usually has none: paste a key, then Test Connection.
+            </div>
           </Field>
         </>
       )}
@@ -350,7 +381,7 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
           the database that holds the data. */}
       {form.dbType === 'snowflake' && (
         <>
-          <Field label="Account identifier">
+          <Field label="Account identifier" required invalid={missing.includes('Account identifier')}>
             <input style={inputStyle} value={form.extraConfig?.account || ''}
               onChange={(e) => updateForm('extraConfig', { ...form.extraConfig, account: e.target.value })}
               placeholder="myorg-myaccount — the part before .snowflakecomputing.com" />
@@ -362,7 +393,7 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
               onChange={(e) => updateForm('extraConfig', { ...form.extraConfig, warehouse: e.target.value })}
               placeholder="COMPUTE_WH" />
           </Field>
-          <Field label="Database">
+          <Field label="Database" required invalid={missing.includes('Database')}>
             <input style={inputStyle} value={form.dbName} onChange={(e) => updateForm('dbName', e.target.value)} placeholder="SNOWFLAKE_SAMPLE_DATA" />
           </Field>
           <div style={_hs3}>
@@ -392,7 +423,7 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
           the database name, and it is what the listener resolves. */}
       {form.dbType === 'oracle' && (
         <>
-          <Field label="Service name">
+          <Field label="Service name" required invalid={missing.includes('Service name')}>
             <input style={inputStyle} value={form.dbName} onChange={(e) => updateForm('dbName', e.target.value)}
               placeholder="ORCLPDB1 — the service, not the database file" />
           </Field>
@@ -416,7 +447,7 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
           picks one SQL warehouse out of the workspace is the HTTP path. */}
       {form.dbType === 'databricks' && (
         <>
-          <Field label="HTTP path">
+          <Field label="HTTP path" required invalid={missing.includes('HTTP path')}>
             <input style={inputStyle} value={form.extraConfig?.httpPath || ''}
               onChange={(e) => updateForm('extraConfig', { ...form.extraConfig, httpPath: e.target.value })}
               placeholder="/sql/1.0/warehouses/abc123 — from the warehouse's Connection details" />
@@ -480,13 +511,12 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
       )}
 
       {testResult && (
-        <div style={{
-          padding: '8px 12px', borderRadius: 6, fontSize: 13, marginBottom: 12,
-          background: testResult.success ? '#f0fdf4' : 'var(--state-danger-soft)',
-          color: testResult.success ? '#16a34a' : '#dc2626',
-          border: `1px solid ${testResult.success ? '#bbf7d0' : '#fca5a5'}`,
-        }}>
-          {testResult.success ? 'Connection successful!' : `Failed: ${testResult.message}`}
+        <div role={testResult.success ? 'status' : 'alert'} style={resultBox(testResult.success)}>
+          {testResult.success ? <TbCircleCheck size={18} style={resultIcon} /> : <TbAlertCircle size={18} style={resultIcon} />}
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 650 }}>{testResult.title || (testResult.success ? 'Connection successful' : 'Failed')}</div>
+            {testResult.message && <div style={resultText}>{testResult.message}</div>}
+          </div>
         </div>
       )}
 
@@ -581,14 +611,31 @@ const dropZoneStyle = (over) => ({
   background: over ? 'var(--accent-primary-soft)' : 'var(--bg-app)',
 });
 
-function Field({ label, children, style }) {
+function Field({ label, children, style, required = false, invalid = false }) {
   return (
-    <div style={{ marginBottom: 12, ...style }}>
-      <label style={_hs8}>{label}</label>
+    <div style={{ marginBottom: 12, ...style }} className={invalid ? 'ds-field-invalid' : undefined}>
+      <label style={_hs8}>
+        {label}
+        {required && <span style={{ color: 'var(--state-danger)', marginLeft: 3 }} aria-hidden="true">*</span>}
+      </label>
       {children}
+      {invalid && <div role="alert" style={invalidNote}>Required</div>}
     </div>
   );
 }
+
+const fieldHint = { marginTop: 4, fontSize: 12, lineHeight: 1.45, color: 'var(--text-muted)' };
+// OK in green, KO in red, in either theme.
+const resultBox = (ok) => ({
+  display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 8, fontSize: 13, lineHeight: 1.45, marginBottom: 12,
+  background: ok ? 'var(--state-success-soft)' : 'var(--state-danger-soft)',
+  color: ok ? 'var(--state-success)' : 'var(--state-danger)',
+  border: `1px solid ${ok ? 'var(--state-success)' : 'var(--state-danger-border)'}`,
+});
+const resultIcon = { flexShrink: 0, marginTop: 1 };
+const resultText = { color: 'var(--text-primary)', wordBreak: 'break-word', whiteSpace: 'pre-wrap' };
+const invalidNote = { marginTop: 4, fontSize: 12, color: 'var(--state-danger)' };
+
 
 const primaryBtn = {
   padding: '8px 16px', fontSize: 14, fontWeight: 600, border: 'none',

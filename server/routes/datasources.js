@@ -187,6 +187,19 @@ async function extraConfigTargetsBlocked(dbType, extraConfig) {
   return false;
 }
 
+// What a failed test says to the person, when the driver's own words would
+// send them the wrong way. BigQuery without a key falls back on the server's
+// Application Default Credentials; most servers (a Docker container) have
+// none, and Google's message points to a page about setting them up on the
+// machine — the person's own computer, which is not where it is read.
+function explainConnectionError(dbType, err) {
+  const msg = String(err?.message || err || 'Connection failed');
+  if (dbType === 'bigquery' && /default credentials/i.test(msg)) {
+    return 'No Google credentials: paste a Service Account Key (JSON) in the form. Left empty, the key is looked for on the machine the OpenReport server runs on, and none was found there.';
+  }
+  return msg;
+}
+
 // Test connection (without saving). Write-gated: a read-only account has no
 // reason to open outbound connections from the server.
 router.post('/test', authFor('write'), async (req, res) => {
@@ -215,7 +228,7 @@ router.post('/test', authFor('write'), async (req, res) => {
     await conn.testConnection();
     res.json({ success: true, message: 'Connection successful' });
   } catch (err) {
-    res.json({ success: false, message: err.message });
+    res.json({ success: false, message: explainConnectionError(dbType, err) });
   } finally {
     conn?.close();
   }
@@ -505,3 +518,4 @@ module.exports = router;
 // internal-range probing risk as datasource hosts, under the same policy
 // gate (cloud always, OSS via OPENREPORT_BLOCK_INTERNAL_HOSTS=1).
 module.exports.hostIsBlocked = hostIsBlocked;
+module.exports.explainConnectionError = explainConnectionError;
