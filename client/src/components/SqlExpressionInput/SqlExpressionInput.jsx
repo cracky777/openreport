@@ -26,6 +26,32 @@ const FUNCTION_CHIPS = {
   ],
 };
 
+// The expression runs on the model's own engine, as written (a cache never
+// runs it: it serves the source's results or sends the query to the source),
+// so the chips are that engine's. Only the engines that differ are listed.
+const CHIPS_BY_ENGINE = {
+  bigquery: {
+    measure: [fn('SUM'), fn('AVG'), fn('COUNT'), fn('MIN'), fn('MAX'), fn('SAFE_DIVIDE'), fn('NULLIF'), fn('COALESCE'), CASE_WHEN, { label: 'DISTINCT', insert: 'DISTINCT ' }, fn('ROUND')],
+    dimension: [
+      fn('CONCAT'), { label: '||', insert: ' || ' }, fn('UPPER'), fn('LOWER'), fn('TRIM'), fn('SUBSTR'), fn('REPLACE'),
+      fn('IFNULL'), CASE_WHEN, { label: 'CAST', insert: 'CAST( AS STRING)', caret: 5 }, fn('ROUND'), fn('EXTRACT'),
+      { label: 'FORMAT_DATE', insert: "FORMAT_DATE('%Y-%m', )", caret: 21 }, { label: 'DATE_TRUNC', insert: 'DATE_TRUNC(, MONTH)', caret: 11 },
+    ],
+  },
+  // `||` is OR in MySQL and does not exist in T-SQL: CONCAT only.
+  mysql: { dimension: FUNCTION_CHIPS.dimension.filter((c) => c.label !== '||') },
+  mssql: { dimension: FUNCTION_CHIPS.dimension.filter((c) => c.label !== '||') },
+};
+const ENGINE_NAMES = {
+  bigquery: 'BigQuery', mysql: 'MySQL', mssql: 'SQL Server', azure_sql: 'SQL Server', postgres: 'PostgreSQL',
+  azure_postgres: 'PostgreSQL', duckdb: 'DuckDB', snowflake: 'Snowflake', oracle: 'Oracle', clickhouse: 'ClickHouse',
+};
+const ENGINE_ALIAS = { azure_sql: 'mssql' };
+const chipsFor = (dbType, kind) => {
+  const own = CHIPS_BY_ENGINE[ENGINE_ALIAS[dbType] || dbType];
+  return (own && own[kind]) || FUNCTION_CHIPS[kind] || FUNCTION_CHIPS.measure;
+};
+
 // Highlight palette — keyed by tokenizeSql token types. Monospace bold keeps
 // the same advance width, so styled spans never desync the overlay from the
 // textarea's caret.
@@ -151,7 +177,9 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
   }, [expanded, showSuggestions, onSubmit]);
 
   // Build all available fields. Three "kinds":
-  //   - dim/meas: insert the raw "table"."column"
+  //   - dim/meas: insert the raw "table"."column" — the portable form, on
+  //     every engine: the server puts it in the engine's own quotes (BigQuery
+  //     backticks…) when the query runs (sqlDialect.requoteQualifiedRefs)
   //   - calc: insert `${name}` so the server's inliner expands it to the
   //     referenced measure's expression at query time
   //
@@ -389,7 +417,7 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
     <div style={_hs0}>
       {/* Functions bar + actions */}
       <div style={_hs1}>
-        {(FUNCTION_CHIPS[kind] || FUNCTION_CHIPS.measure).map((chip) => (
+        {chipsFor(model?.db_type, kind).map((chip) => (
           <button key={chip.label} onClick={() => insertFunction(chip)} style={fnChip}>{chip.label}</button>
         ))}
         <span style={{ flex: 1 }} />
@@ -463,7 +491,9 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
         >
           <div style={overlayBox}>
             <div style={overlayEditor}>
-              <div style={overlayTitle}>SQL expression</div>
+              <div style={overlayTitle}>
+                SQL expression{ENGINE_NAMES[model?.db_type] ? ` — ${ENGINE_NAMES[model.db_type]}` : ''}
+              </div>
               {editorUI(true)}
             </div>
             {/* Fields the expression may use, one click away — the way a

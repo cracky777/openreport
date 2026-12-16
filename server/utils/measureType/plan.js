@@ -14,6 +14,7 @@ const {
 const { additiveTypeForMeasure, findMeasureByName } = require('./detect');
 const { compileExpression } = require('./exprParse');
 const { periodShiftOf } = require('../sqlBuilder/periodShift');
+const { backticksToAnsi } = require('../sqlDialect');
 
 // Given the measure DEFs a rollup must serve + the full measure pool,
 // returns everything the builder and planner need:
@@ -196,6 +197,7 @@ function recomposeMeasure(spec, refName, getAtom) {
 // are correctly ignored, so a ratio-of-refs isn't mis-attributed here.
 function tablesInExpression(expr) {
   if (!expr || typeof expr !== 'string') return [];
+  expr = backticksToAnsi(expr);
   const out = new Set();
   // A run = one quoted ident followed by ≥1 (`.` quoted ident). Requires
   // at least two parts so a lone quoted alias is never read as a table.

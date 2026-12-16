@@ -13,7 +13,7 @@ const { sanitizeFields, applyGlossaryPatch, stampGlossary } = require('../utils/
 const { getQueryTimeoutMs } = require('../utils/settingsHelper');
 const queryCache = require('../utils/queryCache');
 const rollupBuilder = require('../utils/rollupBuilder');
-const { quoteIdent, quoteAlias, restoreAliases, quoteTable, quoteCol, escapeLiteral, quoteLiteral, normalizeAggregation, capabilities } = require('../utils/sqlDialect');
+const { requoteQualifiedRefs, quoteIdent, quoteAlias, restoreAliases, quoteTable, quoteCol, escapeLiteral, quoteLiteral, normalizeAggregation, capabilities } = require('../utils/sqlDialect');
 const {
   castToString,
   castToNumber,
@@ -188,6 +188,9 @@ router.get('/:id', (req, res, next) => {
       access: req.isAuthenticated() ? wsAccess.modelAccess(row, wsAccess.actorOf(req)) : null,
       shared_in: manages ? wsAccess.sharedWorkspaceIdsOf(row.id) : undefined,
       linked_datasources: linkedSourcesOf(row.id).map((l) => ({ id: l.datasource_id, name: l.name, alias: l.alias })),
+      // The engine the model's SQL runs on: the expression editor offers
+      // that engine's functions and names it.
+      db_type: (row.datasource_id && db.prepare('SELECT db_type FROM datasources WHERE id = ?').get(row.datasource_id)?.db_type) || null,
     },
   });
 });
@@ -2618,6 +2621,11 @@ const queryHandler = asyncRoute(async (req, res) => {
   }
   sql = lastValue.spliceLastDates(sql, lastDates, lastDateQuery);
   sql = sql.replace(/__DIM_REF_(\d+)__/g, (_, i) => dimRefValues[Number(i)] || 'NULL');
+  // People's expressions (model and report measures, calculated dimensions)
+  // reference fields as "table"."column" whatever the engine: in the engine's
+  // own quotes from here (BigQuery, MySQL, MSSQL), so the SQL shown (sqlOnly),
+  // the cache key and the SQL that runs are the same text.
+  sql = requoteQualifiedRefs(sql, dbType);
 
   // sqlOnly mode — return the assembled SQL without executing. Useful for
   // inspecting a slow / hanging query from the editor without waiting for

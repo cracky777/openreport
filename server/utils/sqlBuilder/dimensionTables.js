@@ -1,4 +1,5 @@
 const { extractColumnRefsFromExpression } = require('../columnTypeResolver');
+const { backticksToAnsi } = require('../sqlDialect');
 const { firstAggregate } = require('./measureSortValue');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -19,7 +20,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function dimensionTables(dim, fields) {
   if (!dim) return [];
   if (!dim.expression) return dim.table ? [dim.table] : [];
-  const text = String(dim.expression);
+  const text = backticksToAnsi(String(dim.expression));
   const tables = new Set(extractColumnRefsFromExpression(text).map((r) => r.table));
   if (dim.table) tables.add(dim.table);
   for (const f of fields || []) {
@@ -36,7 +37,7 @@ function dimensionTables(dim, fields) {
 // fact table that own a column of that name, that fact was LEFT JOINed in, and
 // every count and ratio on the first fact was multiplied by its rows.
 function expressionTables(expression, fields) {
-  const text = String(expression || '');
+  const text = backticksToAnsi(String(expression || ''));
   const tables = new Set(extractColumnRefsFromExpression(text).map((r) => r.table));
   for (const f of fields || []) {
     if (!f || !f.table || tables.has(f.table)) continue;

@@ -24,7 +24,7 @@
  */
 
 const { createConnection } = require('./dbConnector');
-const { quoteCol, capabilities } = require('./sqlDialect');
+const { quoteCol, capabilities, backticksToAnsi } = require('./sqlDialect');
 
 // key: `${datasourceId}::${table}` → Map<column_name, data_type lowercased>
 const _schemaCache = new Map();
@@ -125,7 +125,7 @@ function clearSchemaCache() {
 function extractColumnRefsFromExpression(expression) {
   const refs = [];
   if (!expression) return refs;
-  const s = String(expression);
+  const s = backticksToAnsi(String(expression));
   // Match 3-part first, then 2-part separately so the 2-part regex doesn't
   // also fire on the last two segments of a 3-part match.
   const seen = new Set();

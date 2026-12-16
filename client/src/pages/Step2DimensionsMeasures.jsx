@@ -106,7 +106,7 @@ export default function Step2DimensionsMeasures({
   showCalcDimension, setShowCalcDimension,
   calcDimension, setCalcDimension,
   addCalculatedDimension, selectedTables,
-  brokenRefByKey,
+  brokenRefByKey, dbType = null,
   setColumnType, validateColumnType, removeDimension, addCalculatedMeasure, removeMeasure,
 }) {
   // The date columns a period shift can move: what the report filters by.
@@ -182,7 +182,7 @@ export default function Step2DimensionsMeasures({
                 dimensionTable={calcDimension.table}
                 onChange={(v) => setCalcDimension({ ...calcDimension, expression: v })}
                 onSubmit={addCalculatedDimension}
-                model={{ dimensions, measures, joins }}
+                model={{ dimensions, measures, joins, db_type: dbType }}
               />
               <div style={_hs52}>
                 <button className="btn-hover" onClick={() => { setShowCalcDimension(false); setCalcDimension({ label: '', table: '', type: 'string', expression: '' }); }} style={calcCancelBtn}>Cancel</button>
@@ -360,7 +360,7 @@ export default function Step2DimensionsMeasures({
                 value={calcMeasure.expression}
                 onChange={(v) => setCalcMeasure({ ...calcMeasure, expression: v })}
                 onSubmit={addCalculatedMeasure}
-                model={{ dimensions, measures, joins }}
+                model={{ dimensions, measures, joins, db_type: dbType }}
               />
               <div style={_hs52}>
                 <button className="btn-hover" onClick={() => { setShowCalcMeasure(false); setCalcMeasure({ label: '', expression: '' }); }} style={calcCancelBtn}>Cancel</button>

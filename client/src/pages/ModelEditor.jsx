@@ -1173,6 +1173,7 @@ export default function ModelEditor() {
           calcDimension={calcDimension} setCalcDimension={setCalcDimension}
           addCalculatedDimension={addCalculatedDimension} selectedTables={selectedTables}
           brokenRefByKey={brokenRefByKey}
+          dbType={datasource?.db_type || null}
           setColumnType={setColumnType} validateColumnType={validateColumnType}
           removeDimension={removeDimension} addCalculatedMeasure={addCalculatedMeasure} removeMeasure={removeMeasure}
         />

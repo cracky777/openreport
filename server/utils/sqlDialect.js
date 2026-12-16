@@ -288,7 +288,98 @@ function normalizeAggregation(agg, fallback = 'sum') {
   return VALID_AGGREGATIONS.has(lower) ? lower : fallback;
 }
 
+// Field references written by people (custom measures, calculated
+// dimensions, the expression editor's inserts, PBIT imports) are stored in
+// one portable form, ANSI `"table"."column"`: the server's parsers (tables an
+// expression reads, cache decomposition) read that form, and a model can move
+// between engines. On an engine that does not quote with `"` — BigQuery and
+// MySQL read `"x"` as a string, MSSQL may — they are rewritten in its own
+// quotes just before the SQL runs.
+//
+// Only a double-quoted name joined to a dot is rewritten (`"t"."c"`,
+// `"s"."t"."c"`, `"t".c`, `t."c"`): never a valid string literal, so a lone
+// `"France"`, which BigQuery reads as a string, is left alone. Strings,
+// comments and identifiers already in the engine's quotes are skipped.
+function requoteQualifiedRefs(sql, dbType) {
+  const caps = capabilities(dbType);
+  if (caps.quoting === 'ansi' || !sql || !String(sql).includes('"')) return sql;
+  const s = String(sql);
+  const backslash = caps.escapesBackslash || caps.quoteEscape === 'backslash';
+  const out = [];
+  let i = 0;
+  // A run of characters closed by `close`, `close` doubled or (when
+  // `bs`) backslash-escaped staying inside. Returns the index after it.
+  const skipQuoted = (start, close, bs) => {
+    let j = start + 1;
+    while (j < s.length) {
+      if (bs && s[j] === '\\') { j += 2; continue; }
+      if (s[j] === close) {
+        if (s[j + 1] === close) { j += 2; continue; }
+        return j + 1;
+      }
+      j++;
+    }
+    return s.length;
+  };
+  // Whether position k (skipping spaces) holds a dot.
+  const dotAt = (k, step) => {
+    while (k >= 0 && k < s.length && /\s/.test(s[k])) k += step;
+    return s[k] === '.';
+  };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'") {
+      const j = skipQuoted(i, "'", backslash);
+      out.push(s.slice(i, j)); i = j; continue;
+    }
+    if (c === '`') {
+      const j = skipQuoted(i, '`', caps.quoting === 'bqtick');
+      out.push(s.slice(i, j)); i = j; continue;
+    }
+    if (c === '[' && caps.quoting === 'bracket') {
+      const j = skipQuoted(i, ']', false);
+      out.push(s.slice(i, j)); i = j; continue;
+    }
+    if (c === '-' && s[i + 1] === '-') {
+      const nl = s.indexOf('\n', i);
+      const j = nl === -1 ? s.length : nl;
+      out.push(s.slice(i, j)); i = j; continue;
+    }
+    if (c === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      const j = end === -1 ? s.length : end + 2;
+      out.push(s.slice(i, j)); i = j; continue;
+    }
+    if (c === '"') {
+      const j = skipQuoted(i, '"', false);
+      const closed = s[j - 1] === '"' && j - 1 > i;
+      if (closed && (dotAt(i - 1, -1) || dotAt(j, 1))) {
+        out.push(quoteIdent(s.slice(i + 1, j - 1).replace(/""/g, '"'), dbType));
+      } else {
+        out.push(s.slice(i, j));
+      }
+      i = j; continue;
+    }
+    out.push(c); i++;
+  }
+  return out.join('');
+}
+
+// The other way, for the parsers that read an expression's field references
+// (which tables it reads, whether a cache can answer it): those know only
+// `"t"."c"`, and someone writing BigQuery or MySQL by hand writes `t`.`c`.
+// Text only — the SQL that runs keeps what was written. Backticks inside a
+// string literal are left as they are.
+function backticksToAnsi(text) {
+  if (!text || !String(text).includes('`')) return text;
+  return String(text).replace(/'(?:[^'\\]|\\.|'')*'|`((?:[^`\\]|\\.|``)*)`/g, (m, ident) => (
+    ident === undefined ? m : `"${ident.replace(/\\`/g, '`').replace(/``/g, '`').replace(/"/g, '""')}"`
+  ));
+}
+
 module.exports = {
+  requoteQualifiedRefs,
+  backticksToAnsi,
   capabilities,
   dialectTypes,
   quoteIdent,
