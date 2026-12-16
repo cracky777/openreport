@@ -1963,6 +1963,35 @@ export default function Editor({ reportId } = {}) {
     }
   }, [report?.model_id, setWidgets]);
 
+  // The model is also saved from elsewhere — the model editor in another tab
+  // (where the assistant's model cards send the author), the AI studio, Let's
+  // Talk's glossary. The server-side assistant reads the saved model on every
+  // turn, so without this the report's assistant proposed fields this page did
+  // not know yet and applying its card failed ("Not in this report's model").
+  // Back on the page, the saved model is read again; the report reloads it
+  // only when its fields changed.
+  const modelForSyncRef = useRef(null);
+  modelForSyncRef.current = model;
+  useEffect(() => {
+    if (!report?.model_id) return undefined;
+    const fieldsOf = (m) => JSON.stringify([m?.dimensions, m?.measures, m?.joins, m?.selected_tables]);
+    let busy = false;
+    const check = async () => {
+      if (busy || document.visibilityState !== 'visible' || !modelForSyncRef.current) return;
+      busy = true;
+      try {
+        const saved = (await api.get(`/models/${report.model_id}`)).data.model;
+        if (fieldsOf(saved) !== fieldsOf(modelForSyncRef.current)) await reloadModel();
+      } catch { /* unreadable now: the copy in hand stays */ } finally { busy = false; }
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [report?.model_id, reloadModel]);
+
   const [saveMsg, setSaveMsg] = useState(null);
   // Persistence + unsaved-changes protection — see hooks/useSaveAndDirtyTracking.
   // saveMsg stays here (the cache-rebuild path also writes it); the hook takes
@@ -2264,6 +2293,7 @@ export default function Editor({ reportId } = {}) {
             onStatusChange={refreshAiStatus}
             getPageContext={getAiPageContext}
             onApplyProposal={handleApplyAiProposal}
+            onModelChanged={reloadModel}
             open={aiOpen}
             onOpen={() => setAssistantOpen(true)}
             onClose={() => setAssistantOpen(false)}

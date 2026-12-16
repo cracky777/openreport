@@ -95,7 +95,15 @@ export default function TalkConversation({ modelId, onModelChange, onBack, first
     api.get(`/models/${modelId}`)
       .then((res) => { if (!stale) setModel(res.data.model); })
       .catch((err) => toast(err.response?.data?.error || 'Failed to load the model'));
-    return () => { stale = true; };
+    // Read again when the page comes back: the model may have been saved from
+    // elsewhere (the model editor, the AI studio) while the reader was away,
+    // and the answers are drawn on its fields.
+    const again = () => {
+      if (document.visibilityState !== 'visible') return;
+      api.get(`/models/${modelId}`).then((res) => { if (!stale) setModel(res.data.model); }).catch(() => { /* the copy in hand stays */ });
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => { stale = true; document.removeEventListener('visibilitychange', again); };
   }, [modelId]);
 
   // Back from a report: where the reader was, once the answers are drawn;
