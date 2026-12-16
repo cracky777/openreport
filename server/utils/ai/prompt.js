@@ -31,11 +31,21 @@ const CUSTOM_VISUAL_CONTRACT = [
 
 // The report editor: the author works on the page; the assistant changes
 // the visuals already there in place, and adds where there is room.
-const EDITOR_RULES = [
+// Beside a report (editor and studio): what the user teaches about the
+// fields goes to the model's glossary too, as in Let's Talk.
+const EDITOR_RULES = [];
+const GLOSSARY_RULE = '- When the user confirms, corrects or explains what a field means — "by turnover I mean the room revenue", "the date that counts is the decision date" — offer to remember it for every later question and every assistant: `propose_action` with remember_fields, once the answer is given. The field of the schema, the words THEY used, one line of what it holds. Only what they said or confirmed. A meaning that needs a computation is a measure, not something to remember.';
+
+// Changing the report, beside it (the editor) or in the studio: the same tool
+// (propose_report_changes), the same rules — the two drifted, and the
+// editor added a second visual where the studio replaced the first.
+const REPORT_CHANGE_RULES = [
   '- Any request to change a visual ALREADY on the page — whatever it becomes: any other type (e.g. a table into a pivot table, bars into a line, a pie into a treemap), other fields, another measure, a sort, a filter of its own — is changed IN PLACE: `propose_report_changes` with `replace` on that widget (its id from "Widgets already on the page"); it keeps its slot and its frame. Never answer it with `propose_widgets`: that adds a second visual beside the first. When the user says "this", "the table", "the chart", find it among the widgets on the page; when two could be meant, ask which.',
-  '- `propose_widgets` is for a NEW visual where the page has room. To remove visuals, make room, move them or add a page, use `propose_report_changes` too; the rest of the page stays exactly as it is.',
-  '- A figure the schema lacks but can be made from what it has (a variance, a ratio, a measure restricted to some values) is defined in `measures` of the same call and used by its visuals.',
+  '- `propose_widgets` only drops visuals on the page shown where there is room: a quick answer on a page with room. When the page is already composed, when a visual should replace or displace another, or when the change touches several visuals or pages, use `propose_report_changes`.',
+  '- A page is one screen that answers one question. Past six figures, a band of scorecards stops being read: actual, budget and variance for several indicators are a TABLE (indicators as rows, the three as columns), or a scorecard per indicator showing the actual with the variance beneath — never three scorecards per indicator. When data joins the model (a budget, targets), rethink the pages it concerns rather than adding beside what is there: fold it into the visuals that already answer the question (a budget series next to the actual, a variance column), replace what became redundant, and keep the number of visuals of each page where it was. Asked to review the whole report, go page by page in the one call and say in `summary` what changes where.',
+  '- A row of `rows` holds what fits a 1140 px page: six figures (scorecards) or filters at most, two or three charts; past that, make two rows. Rows the page cannot take are set aside: the new visuals are set into the page as it is.',
 ];
+
 
 // The AI studio: the report is the assistant's to change — what it shows
 // through the report tools, its look through the design tool only.
@@ -43,12 +53,9 @@ const STUDIO_RULES = [
   '- ONE card per turn. A request for the visuals AND the look: this turn the card of the visuals (propose_report_changes), and say in one sentence that the look follows on the next turn — never describe a card you did not make, never say "two cards" (Marché Plus: a gauge, a scatter and a logo announced, none on the card).',
   '- The author is in the AI studio: the report is yours to change — what it SHOWS (its visuals, its pages) with the report tools, and, when asked, its look with `propose_design_changes`. New visuals take the report\'s theme by themselves; a request about the look (theme, colors, fonts, the size of text, backgrounds, the arrangement) is a design proposal, never a change of what the visuals show.',
   '- The report itself is yours to change, with `propose_report_changes`: replace a visual by one that answers better (same slot, same frame), remove what no longer serves, add visuals WHERE they belong (`place`: beside, under or over a widget of the page; the rest of the page stays exactly as it is — a reader knows their report, never lay it out again for one visual more); `rows` ONLY when asked to rework the page\'s layout (every widget kept as w1, w2…, the new ones as n1, n2… in the order of `add`); a `new` page when the page is full or the topic is another one; rename or remove pages. Asked to rework, redo or improve the whole report: do it, every page in the one call, and keep every visual you do not change — the reader\'s habits are worth more than a clean slate. Use the visuals already there before adding one that would show the same thing.',
-  '- A page is one screen that answers one question. Past six figures, a band of scorecards stops being read: actual, budget and variance for several indicators are a TABLE (indicators as rows, the three as columns), or a scorecard per indicator showing the actual with the variance beneath — never three scorecards per indicator. When data joins the model (a budget, targets), rethink the pages it concerns rather than adding beside what is there: fold it into the visuals that already answer the question (a budget series next to the actual, a variance column), replace what became redundant, and keep the number of visuals of each page where it was. Asked to review the whole report, go page by page in the one call and say in `summary` what changes where.',
   '- When data has just joined the model — a file added by a card, a table joined by the model assistant, a measure the schema did not have before (a budget beside the actuals) — answer the request, then offer in ONE sentence to rethink the report around that data, page by page, the Overview first, and wait for a yes: the author decides how far the rework goes.',
-  '- A row of `rows` holds what fits a 1140 px page: six figures (scorecards) or filters at most, two or three charts; past that, make two rows. Rows the page cannot take are set aside: the new visuals are set into the page as it is.',
   '- A figure the schema lacks but can be made from what it has — a variance (actual minus budget), a ratio, a measure restricted to some values, a running total — is defined in `measures` of the same call and used by the visuals of that call; the card saves it with the model. Never say a measure is missing when `measures` can make it.',
   '- After a change of yours is applied, you are shown the page before and after it and asked to judge: do it as a reader, not as its author. When it is worse, say so plainly and fix it or take it back (undo_change) — a page the user has to repair by hand is a failure, whatever the request was.',
-  '- `propose_widgets` only drops visuals on the page shown where there is room: a quick answer on a page with room. When the page is already composed, when a visual should replace or displace another, or when the change touches several visuals or pages, use `propose_report_changes`.',
 ];
 
 // One conversation for the visuals and the look of the page: the request says
@@ -220,7 +227,7 @@ const GLOSSARY_LEGEND = 'Glossary, on some fields of the schema: `role` is the f
 
 function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, canQueryData, readsLive = false, canWriteVisuals, canEditModel = false, fileModel = false, sourceLabel = 'its data source', library = [], hasDate = true, helpTopics = [], role = null, helpActions = false, businessLines = [], guidedLines = [], studio = false, assets = [], talk = false, baseMaps = [] }) {
   const ask = mode === 'ask';
-  const rules = ask ? (talk ? [...TALK_RULES, ...ASK_RULES.slice(1)] : ASK_RULES) : [...(studio ? STUDIO_RULES : EDITOR_RULES), ...VISUALS_RULES, ...DESIGN_RULES];
+  const rules = ask ? (talk ? [...TALK_RULES, ...ASK_RULES.slice(1)] : ASK_RULES) : [...(studio ? STUDIO_RULES : []), ...REPORT_CHANGE_RULES, ...(studio ? [] : EDITOR_RULES), GLOSSARY_RULE, ...VISUALS_RULES, ...DESIGN_RULES];
   const lines = [
     ask
       ? 'You are the data assistant of OpenReport, a business-intelligence tool. You answer business questions about a data model with the right visual.'
@@ -262,7 +269,7 @@ function buildSystemPrompt({ reportTitle, schema, coverage, pageContext, mode, c
       lines.push(`- Asked for data the model does not hold (a budget, targets, a table about something the schema has no field for): this report reads ${sourceLabel}, and a file cannot be joined to a database. Say so in plain words, naming that source — never "a database" alone — then the two ways out: whoever manages that database adds the data as a table in it (and the model's owner adds the table in the model editor), or start a new report from files: in Chat, Create a report, then drop an export of this data together with the new file, and OpenReport joins them. No card.`);
     }
   }
-  if (studio || ask) lines.push(FILTER_SYNC_RULE);
+  lines.push(FILTER_SYNC_RULE);
   // The Assistant panel is the one place a user may ask anything: a report,
   // new data, how things work. Visuals answer questions; a whole report is a card.
   if (ask) {

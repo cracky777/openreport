@@ -12,6 +12,7 @@ import { useIsCompact } from '../../hooks/useMediaQuery';
 import { studioThreadKey } from '../../utils/studioThread';
 import { useConversationHistory, useConversationRef } from '../../hooks/useConversationHistory';
 import ConversationHistory from './ConversationHistory';
+import RememberCard from '../Talk/RememberCard';
 import { useAiChat } from '../../hooks/useAiChat';
 import { useModelAssistant } from '../../hooks/useModelAssistant';
 import ProposalCard from './ProposalCard';
@@ -447,6 +448,8 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
     if (p.kind === 'undo') return <UndoCard key={j} proposal={p} onOutcome={outcome} onUndo={onUndo} />;
     if (p.kind === 'action') {
       if (m.handed === j) return <div key={j} style={handedStyle}>Handed to the data model assistant.</div>;
+      // What the user taught about the fields: the model's glossary, as in Let's Talk.
+      if (p.action === 'remember_fields') return <RememberCard key={j} items={p.remember || []} modelId={p.modelId || model?.id} outcome={m.outcomes?.[j]} onOutcome={outcome} />;
       if (p.action === 'add_image') return <AddImageCard key={j} proposal={p} onOutcome={outcome} onAddImage={addImages} onAnswer={(text) => submit(text)} />;
       return <ActionCard key={j} proposal={p} reportId={reportId} onOutcome={outcome} onAnswer={(text) => submit(text)} onModelChanged={onModelChanged} onAskModel={withModel ? askModel : undefined} />;
     }

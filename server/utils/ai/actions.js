@@ -30,7 +30,7 @@ const { refusalOf, normalizeCountry } = require('../geo/baseMaps');
 const ACTIONS = ['schedule_cache_refresh', 'open_model_assistant', 'add_file_to_model', 'add_image', 'connect_database', 'import_file', 'build_model', 'create_report', 'talk_colors', 'remember_fields', 'add_map'];
 // What each assistant may hand over.
 const ACTIONS_FOR = {
-  editor: ['schedule_cache_refresh', 'open_model_assistant', 'add_file_to_model', 'add_image', 'add_map'],
+  editor: ['schedule_cache_refresh', 'open_model_assistant', 'add_file_to_model', 'add_image', 'add_map', 'remember_fields'],
   ask: ['schedule_cache_refresh', 'open_model_assistant', 'add_file_to_model', 'create_report', 'connect_database', 'import_file', 'talk_colors', 'remember_fields', 'add_map'],
   help: ['connect_database', 'import_file', 'build_model'],
 };

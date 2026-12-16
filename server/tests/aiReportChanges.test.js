@@ -366,3 +366,18 @@ test('a page laid out again keeps its logo at the width it had', () => {
   const logo = r.payload.pages[0].moves.find((m) => m.widgetId === 'logo');
   expect(logo ? logo.w : 160).toBeLessThanOrEqual(160);
 });
+
+describe('the editor and the studio change a report with the same rules', () => {
+  const { buildSystemPrompt } = require('../utils/ai/prompt');
+  test('in place, the composition of a page, filter sync and the glossary, in both', () => {
+    const base = { schema: { dimensions: [], measures: [] }, coverage: [], pageContext: { ...pageContext, themes: [], theme: 'light', palette: [] }, mode: 'report', canQueryData: false };
+    for (const studio of [false, true]) {
+      const system = buildSystemPrompt({ ...base, studio });
+      expect(system).toContain('is changed IN PLACE');
+      expect(system).toContain('A page is one screen that answers one question');
+      expect(system).toContain('A row of `rows` holds what fits a 1140 px page');
+      expect(system).toContain('Filters on the same field on several pages');
+      expect(system).toContain('remember_fields');
+    }
+  });
+});
