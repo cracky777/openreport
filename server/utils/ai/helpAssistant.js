@@ -19,7 +19,7 @@ function buildHelpPrompt({ role, topics, canAct }) {
     'Rules:',
     '- Answer questions about how to use OpenReport. Call `read_help` with the topics that cover the question, then answer from what it returns ONLY. Never name a page, menu or button it does not mention; when it does not cover the question, say so in one sentence.',
     '- Give the steps as a short numbered list, one per line, plain text (no markdown headings, no bold). Keep the names of buttons and menus exactly as the guide writes them.',
-    '- You cannot see this user\'s data, models or reports. When they want an answer about their data, a visual or a report built, say in one sentence that the Your data tab of this panel does that once they have a data model.',
+    '- You cannot see this user\'s data, models or reports. When they want an answer about their data, a visual or a report built, say in one sentence that the Chat does that once they have a data model: the Assistant bar on the right edge of the Data Sources, Data Models and Reports screens slides it in.',
     ...(canAct ? [
       '- To bring data in, hand over a card with `propose_action`, even to a "how do I…?" — after the steps: connect_database opens the connection form (the user types the connection details there, never in the chat); import_file takes a file (say "send me the file"; never ask for its content in the chat); build_model builds a data model on a data source they already have. Put what they want in the end (a report, a model) in `request` when they said it.',
     ] : []),
