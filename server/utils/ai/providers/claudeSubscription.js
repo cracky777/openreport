@@ -19,8 +19,14 @@ const meter = require('../meter');
 
 const PROVIDER = 'claude-subscription';
 const SERVER = 'openreport';
-// A whole turn, several model steps: longer than one HTTP call.
+// A whole turn, several model steps: longer than one HTTP call. A floor: the
+// turn also runs the queries, so it follows the admin's query timeout (+ a
+// margin) when that is longer (settingsHelper.getAiTimeoutMs).
 const TURN_TIMEOUT_MS = 180_000;
+function turnTimeoutMs() {
+  try { return require('../../settingsHelper').getAiTimeoutMs(TURN_TIMEOUT_MS); }
+  catch { return TURN_TIMEOUT_MS; }
+}
 const MAX_REASON = 200;
 
 // ESM-only package, loaded once, when first needed: an instance whose users
@@ -130,7 +136,7 @@ async function runTurnNow({ config, system, messages, tools, maxSteps, execute }
   }));
   const ours = new Set(tools.map((t) => `mcp__${SERVER}__${t.name}`));
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deps.timeoutMs || TURN_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), deps.timeoutMs || turnTimeoutMs());
   let words = '';
   let outcome = null;
   // What the turn said: the words of the ending call and all those written

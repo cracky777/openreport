@@ -59,6 +59,14 @@ function getQueryTimeoutMs() {
   return clampQueryTimeout(getSetting('query_timeout_ms', QUERY_TIMEOUT_DEFAULT_MS));
 }
 
+// The AI waits on the provider at least as long as a query may run, plus a
+// margin for the model to think and write its request: an admin who raises
+// the query timeout should not see the assistant give up first.
+const AI_TIMEOUT_MARGIN_MS = 30_000;
+function getAiTimeoutMs(floorMs = 0) {
+  return Math.max(floorMs, getQueryTimeoutMs() + AI_TIMEOUT_MARGIN_MS);
+}
+
 function setQueryTimeoutMs(ms) {
   const clamped = clampQueryTimeout(ms);
   setSetting('query_timeout_ms', clamped);
@@ -340,6 +348,8 @@ module.exports = {
   setSetting,
   clampQueryTimeout,
   getQueryTimeoutMs,
+  getAiTimeoutMs,
+  AI_TIMEOUT_MARGIN_MS,
   setQueryTimeoutMs,
   clampQueryCacheTtl,
   isQueryCacheEnabled,

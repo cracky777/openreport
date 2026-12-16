@@ -16,7 +16,16 @@ const { AiProviderError } = require('./error');
 const meter = require('../meter');
 
 const ADAPTERS = { 'openai-compat': openaiCompat, anthropic };
+// A floor: the real wait follows the admin's query timeout (+ a margin),
+// see settingsHelper.getAiTimeoutMs.
 const TIMEOUT_MS = 60_000;
+
+// Required lazily: settingsHelper opens the database, which a provider unit
+// test does not need. Without it, the floor alone.
+function aiTimeoutMs(floorMs) {
+  try { return require('../../settingsHelper').getAiTimeoutMs(floorMs); }
+  catch { return floorMs; }
+}
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 function reasonForStatus(status) {
@@ -65,7 +74,7 @@ async function chatOnce({ config, system, messages, tools }, deps) {
   await assertHostAllowed(url);
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deps.timeoutMs || TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), deps.timeoutMs || aiTimeoutMs(TIMEOUT_MS));
   let res;
   let raw;
   try {
@@ -178,4 +187,4 @@ async function runTurn({ config, system, messages, tools, maxSteps, execute, onW
   return { ended: 'limit', text: lastText };
 }
 
-module.exports = { chat, runTurn, AiProviderError };
+module.exports = { chat, runTurn, AiProviderError, aiTimeoutMs };
