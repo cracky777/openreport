@@ -16,6 +16,7 @@ import ExportMenu from '../components/ExportMenu/ExportMenu';
 import BookmarkMenu from '../components/BookmarkMenu/BookmarkMenu';
 import { queriesData, restorable } from '../utils/pageState';
 import { syncGroups, sharedSelections, withSelection, withPageSelections, syncedFilters } from '../utils/syncedSlicers';
+import { SLICER_VALUE_LIMIT } from '../utils/slicerLimit';
 
 const NO_SELECTIONS = {};
 
@@ -417,7 +418,7 @@ export default function Viewer({ reportId = null, embedded = false, version = 0,
       const res = await api.post(`/models/${model.id}/query`, {
         dimensionNames: [dim],
         measureNames: [],
-        limit: 1000,
+        limit: SLICER_VALUE_LIMIT,
         filters: {},
         widgetFilters: [...ownWidgetFilters, { field: dim, op: 'contains', value: term, isMeasure: false }],
         distinct: true,

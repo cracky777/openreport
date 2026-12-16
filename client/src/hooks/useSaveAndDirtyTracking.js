@@ -39,8 +39,8 @@ export function useSaveAndDirtyTracking({
 
       // Bound the save payload: a high-cardinality slicer's `data.values`
       // can balloon to MBs (limit: 1_000_000 on slicer queries). Cap it to
-      // 1000 entries here — FilterWidget windows at 200 with a "Show more"
-      // button anyway, so anything beyond that is unreachable from the UI.
+      // 1000 entries here and mark the cut: on open, the editor reloads a
+      // cut list whole (useWidgetFetch), the viewer always fetches its own.
       // Other widget data (labels/rows/series) is already bounded by the
       // per-widget `dataLimit` (default 1000) at query time, no need to
       // touch it. Everything else (including `_*` cache fields) is left
@@ -57,7 +57,9 @@ export function useSaveAndDirtyTracking({
         ) {
           return {
             ...w,
-            data: { ...w.data, values: w.data.values.slice(0, SLICER_VALUE_CAP) },
+            // Marked as cut: the editor reloads the whole list on open
+            // (useWidgetFetch) instead of showing these first values only.
+            data: { ...w.data, values: w.data.values.slice(0, SLICER_VALUE_CAP), _valuesCut: true },
           };
         }
         return w;

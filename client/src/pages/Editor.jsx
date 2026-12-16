@@ -42,6 +42,7 @@ import { useSaveAndDirtyTracking } from '../hooks/useSaveAndDirtyTracking';
 import { useDiscardDraftOnExit } from '../hooks/useDiscardDraftOnExit';
 import { useWidgetFetch } from '../hooks/useWidgetFetch';
 import { useDemo } from '../utils/demo';
+import { SLICER_VALUE_LIMIT } from '../utils/slicerLimit';
 
 const _hs0 = { padding: 40, color: 'var(--text-disabled)' };
 const _hs1 = { height: '100vh', display: 'flex', flexDirection: 'column' };
@@ -569,6 +570,7 @@ export default function Editor({ reportId } = {}) {
         const nextData = { ...cur.data };
         delete nextData._searchedValues;
         delete nextData._isSearching;
+        delete nextData._valuesCut;
         return { ...prev, widgets: { ...prev.widgets, [widgetId]: { ...cur, data: nextData } } };
       });
       return;
@@ -610,7 +612,7 @@ export default function Editor({ reportId } = {}) {
       const res = await api.post(`/models/${model.id}/query`, {
         dimensionNames: [dim],
         measureNames: [],
-        limit: 1000,
+        limit: SLICER_VALUE_LIMIT,
         filters: appliedFilters,
         widgetFilters: [
           ...reportLevelFilters,
@@ -678,7 +680,7 @@ export default function Editor({ reportId } = {}) {
           [widgetId]: {
             ...cur,
             _loading: true,
-            data: { ...(cur.data || {}), _fetchedCacheBuiltAt: cbAtFetchStart },
+            data: { ...(cur.data || {}), _fetchedCacheBuiltAt: cbAtFetchStart, _valuesCut: false },
           },
         },
       };
@@ -725,7 +727,7 @@ export default function Editor({ reportId } = {}) {
       const res = await api.post(`/models/${model.id}/query`, {
         dimensionNames: [dim],
         measureNames: [],
-        limit: 1000,
+        limit: SLICER_VALUE_LIMIT,
         filters: appliedFilters,
         widgetFilters: [...reportLevelFilters, ...ownWidgetFilters],
         distinct: true,
@@ -757,6 +759,7 @@ export default function Editor({ reportId } = {}) {
         // drop it so the slicer falls back to its fresh data.values.
         delete nextData._searchedValues;
         delete nextData._isSearching;
+        delete nextData._valuesCut;
         return { ...prev, widgets: { ...prev.widgets, [widgetId]: { ...cur, _loading: false, data: nextData } } };
       });
     } catch {

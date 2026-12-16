@@ -52,3 +52,22 @@ describe('widgetQueryPayload × date range slicers', () => {
   });
 });
 
+// A slicer's own list: every value, up to the server's row ceiling — at
+// 1000, oldest first, the recent days never showed and a list lost its end.
+describe('widgetQueryPayload × how many values a slicer loads', () => {
+  const MODEL2 = {
+    dimensions: [...MODEL.dimensions, { name: 'sales.client', table: 'sales', column: 'client', type: 'string' }],
+    measures: MODEL.measures,
+  };
+  const limitFor = (dim) => {
+    const w = { type: 'filter', dataBinding: { selectedDimensions: [dim] }, config: {} };
+    return buildWidgetQueryPayload(w, 'w', {
+      effectiveModel: MODEL2, reportFilters: {}, currentWidgets: { w }, crossHighlight: null,
+      reportId: 'r1', reportLevelFilters: [], reportExtras: {}, bypassCache: false, filterWidgetMode: 'distinct',
+    }).bodies.main.limit;
+  };
+  it('one million values for every dimension', () => {
+    expect(limitFor('sales.day')).toBe(1_000_000);
+    expect(limitFor('sales.client')).toBe(1_000_000);
+  });
+});

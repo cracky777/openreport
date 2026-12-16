@@ -128,11 +128,12 @@ export function useWidgetFetch({
     // without a new rebuild see a match → no extra refresh.
     //
     const reportCacheBuiltAt = report?.cache_built_at || null;
-    const slicersHaveStaleCache = !!reportCacheBuiltAt
-      && Object.values(currentWidgets).some((w) =>
-        w?.type === 'filter'
-        && w.dataBinding?.selectedDimensions?.[0]
-        && w.data?._fetchedCacheBuiltAt !== reportCacheBuiltAt);
+    // A slicer saved with its list cut (useSaveAndDirtyTracking keeps the
+    // first 1000 values) is stale too: it reloads the whole list.
+    const slicersHaveStaleCache = Object.values(currentWidgets).some((w) =>
+      w?.type === 'filter'
+      && w.dataBinding?.selectedDimensions?.[0]
+      && ((!!reportCacheBuiltAt && w.data?._fetchedCacheBuiltAt !== reportCacheBuiltAt) || w.data?._valuesCut === true));
     // A cross-filter run (sourceId set = a fact widget was clicked) must never
     // cascade into the slicers: filters flow dimension→fact, not fact→dimension.
     // Without this guard a stale-cache slicer re-narrows (and spins) on every

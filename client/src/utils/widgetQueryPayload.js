@@ -1,3 +1,4 @@
+import { SLICER_VALUE_LIMIT } from './slicerLimit';
 import { sanitizeWidgetFilters } from './widgetFilters';
 import { filterForTarget } from './crossFilter';
 import { usesLegend, usesPivotColumns } from './widgetZones';
@@ -189,7 +190,7 @@ export function buildWidgetQueryPayload(widget, wId, ctx) {
   const isFilterWidget = widget.type === 'filter';
   const useFilterWidgetDistinct = isFilterWidget && filterWidgetMode === 'distinct';
   const queryFilters = useFilterWidgetDistinct ? {} : mergedFilters;
-  const queryLimit = useFilterWidgetDistinct ? 1000 : (widget.config?.dataLimit || 1000);
+  const queryLimit = useFilterWidgetDistinct ? SLICER_VALUE_LIMIT : (widget.config?.dataLimit || 1000);
 
   const colorMeasure = (widget.config?.colorCondition?.enabled === true)
     ? binding.colorMeasure
