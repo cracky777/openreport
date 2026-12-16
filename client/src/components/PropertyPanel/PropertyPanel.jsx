@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useIsCompact } from '../../hooks/useMediaQuery';
 import DataPanel from '../DataPanel/DataPanel';
-import { TbChevronsLeft, TbChevronsRight, TbDatabase } from 'react-icons/tb';
+import { TbChevronsLeft, TbChevronsRight, TbDatabase, TbExternalLink } from 'react-icons/tb';
+import { ModelsIcon } from '../AppShell/StageIcons';
 import { EditIcon, ICON_SIZE } from '../actionIcons';
 import { inputBase } from '../formTokens';
 import ConfirmDeleteButton from '../ConfirmDeleteButton/ConfirmDeleteButton';
@@ -30,19 +31,6 @@ const _hs3 = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, font
 const _hs4 = { fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 };
 const _hs35 = { flexShrink: 0 };
 const _hs36 = { flexShrink: 0 };
-const _hs37 = {
-                display: 'inline-flex', alignItems: 'center', gap: 3, minWidth: 0,
-                marginLeft: 2, textTransform: 'none', letterSpacing: 0, fontWeight: 500,
-                fontSize: 11, color: 'var(--text-disabled)', textDecoration: 'none',
-                transition: 'color 0.12s',
-              };
-const _hs38 = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
-const _hs39 = { flexShrink: 0, opacity: 0.6 };
-const _hs40 = {
-              textTransform: 'none', letterSpacing: 0, fontWeight: 500, fontSize: 11,
-              color: 'var(--text-disabled)', overflow: 'hidden', textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap', minWidth: 0,
-            };
 const pivotMeasureRow = { marginBottom: 6 };
 
 // A dimension's type as the query reads it: the column type override wins
@@ -525,31 +513,51 @@ export function DataModelPanel({ widgetId, widget, onUpdate, onUpdateSilent, onS
         <span style={{ ...panelHeaderTitle, minWidth: 0, flex: 1 }}>
           <TbDatabase size={14} color="var(--accent-cyan)" style={_hs35} />
           <span style={_hs36}>Data</span>
-          {model?.id && !demo ? (
-            <a
-              // Opens in its own tab, so the editor has no history to walk
-              // back through. `from` tells its Back button where this report
-              // is, instead of dropping the user on the model list.
-              href={`/models/${model.id}${reportId ? `?from=/edit/${reportId}` : ''}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`${model.name} — open data model`}
-              style={_hs37}
-              onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--accent-primary)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-disabled)'; }}
-            >
-              <span style={_hs38}>{model.name}</span>
-              <EditIcon size={ICON_SIZE.chip} style={_hs39} />
-            </a>
-          ) : (model?.name ? (
-            <span style={_hs40}>{model.name}</span>
-          ) : null)}
         </span>
         <button onClick={() => toggleCollapsed(true)} style={chevronBtn} title="Collapse panel"
           onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-hover)'; e.currentTarget.style.borderColor = 'var(--border-strong)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
           onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--bg-panel)'; e.currentTarget.style.borderColor = 'var(--border-default)'; e.currentTarget.style.color = 'var(--text-muted)'; }}
         ><TbChevronsRight size={14} /></button>
       </div>
+      {model?.name && (
+        // The model the report reads, as a card of its own under the header,
+        // with the Data Models stage's icon: a grey name in the header was too
+        // easy to miss as the way into the model editor.
+        model.id && !demo ? (
+          <a
+            // Opens in its own tab, so the editor has no history to walk
+            // back through. `from` tells its Back button where this report
+            // is, instead of dropping the user on the model list.
+            href={`/models/${model.id}${reportId ? `?from=/edit/${reportId}` : ''}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`${model.name} — open the data model editor in a new tab`}
+            className="btn-hover btn-hover-accent"
+            style={modelCardStyle}
+          >
+            <span style={modelCardHead}>
+              <ModelsIcon size={22} />
+              <span style={modelCardText}>
+                <span style={modelCardKicker}>Data model</span>
+                <span style={modelCardName}>{model.name}</span>
+              </span>
+            </span>
+            <span style={modelCardAction}>
+              <EditIcon size={ICON_SIZE.chip} /> Edit the model <TbExternalLink size={12} />
+            </span>
+          </a>
+        ) : (
+          <div style={modelCardStyle}>
+            <span style={modelCardHead}>
+              <ModelsIcon size={22} />
+              <span style={modelCardText}>
+                <span style={modelCardKicker}>Data model</span>
+                <span style={modelCardName}>{model.name}</span>
+              </span>
+            </span>
+          </div>
+        )
+      )}
       {dataPanel}
     </div>
   );
@@ -626,6 +634,27 @@ const panelHeader = {
 const panelHeaderTitle = {
   display: 'inline-flex', alignItems: 'center', gap: 6,
   fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.04em', textTransform: 'uppercase',
+};
+
+// The report's data model, under the panel's header.
+const modelCardStyle = {
+  display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8, marginBottom: 12, padding: '8px 10px',
+  background: 'var(--bg-panel)', border: '1px solid var(--border-default)', borderRadius: 8,
+  color: 'var(--text-primary)', textDecoration: 'none', minWidth: 0,
+};
+const modelCardHead = { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 };
+const modelCardText = { display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 };
+const modelCardKicker = {
+  fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.06em', textTransform: 'uppercase',
+  whiteSpace: 'nowrap',
+};
+const modelCardName = {
+  fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+};
+const modelCardAction = {
+  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px',
+  fontSize: 11, fontWeight: 600, color: 'var(--accent-primary)',
+  background: 'var(--accent-primary-soft)', borderRadius: 6, whiteSpace: 'nowrap',
 };
 
 const chevronBtn = {
