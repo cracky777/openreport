@@ -23,6 +23,7 @@ import { saveUiMode } from '../../utils/uiMode';
 import RoleChoice from '../Welcome/RoleChoice';
 import { STEPS } from './steps';
 import AssistantStrip from '../Ask/AssistantStrip';
+import { canStartPan, resist, panOutcome, PAN_THRESHOLD } from '../../utils/dragPan';
 
 // Shared chrome for the three journey stages (Sources → Models → Reports).
 // It owns what used to be the Dashboard header — logo, cloud org switcher,
@@ -235,8 +236,13 @@ export default function AppShell({ step }) {
   const [shownStep, setShownStep] = useState(step);
   const [sliding, setSliding] = useState(false);
   const [jumpTo, setJumpTo] = useState(null);
+  // How far the ribbon is pulled sideways by a drag on the background. Kept
+  // after a release that changes stage until the new stage arrives, so the
+  // slide starts from where the hand left it rather than jumping back first.
+  const [dragDx, setDragDx] = useState(0);
   if (step !== shownStep) {
     setShownStep(step);
+    setDragDx(0);
     setSliding(!jumpTo);
     if (jumpTo) { setJumpTo(null); setOverview(false); }
   }
@@ -276,6 +282,62 @@ export default function AppShell({ step }) {
     leaveOverview(key);
     const target = STEPS.find((s) => s.key === key);
     if (target) navigate(target.path + search);
+  };
+
+  // Grabbing the background moves the journey with the mouse (utils/dragPan):
+  // up and down scrolls, sideways pulls the neighbouring stage in and, past a
+  // fifth of a column or with a flick, goes there. Mouse only — a finger
+  // already scrolls, and the stage switcher is there on a phone.
+  const onPanStart = (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const vp = viewportRef.current;
+    if (!vp || !canStartPan(e.target)) return;
+    const sideways = !overviewOn && !compact && visibleSteps.length > 1;
+    const count = visibleSteps.length;
+    const p = { x: e.clientX, y: e.clientY, top: vp.scrollTop, moved: false, dx: 0, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
+    const root = document.documentElement;
+    const move = (ev) => {
+      const dx = ev.clientX - p.x;
+      const dy = ev.clientY - p.y;
+      if (!p.moved) {
+        if (Math.hypot(dx, dy) < PAN_THRESHOLD) return;
+        p.moved = true;
+        root.style.cursor = 'grabbing';
+        root.style.userSelect = 'none';
+        window.getSelection?.()?.removeAllRanges();
+      }
+      ev.preventDefault();
+      vp.scrollTop = p.top - dy;
+      if (!sideways) return;
+      const dt = ev.timeStamp - p.lastT;
+      if (dt > 0) p.v = (ev.clientX - p.lastX) / dt;
+      p.lastX = ev.clientX;
+      p.lastT = ev.timeStamp;
+      p.dx = resist(dx, { atStart: index === 0, atEnd: index === count - 1 });
+      setDragDx(p.dx);
+    };
+    const up = (ev) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!p.moved) return;
+      root.style.cursor = '';
+      root.style.userSelect = '';
+      // The click that ends a drag is no click: a peeking column or a card
+      // under the mouse would otherwise take it.
+      const swallow = (ce) => { ce.stopPropagation(); ce.preventDefault(); };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+      if (!sideways) return;
+      // A hand that stopped before letting go did not flick.
+      const v = ev.type === 'pointerup' && ev.timeStamp - p.lastT < 100 ? p.v : 0;
+      const dir = ev.type === 'pointerup' ? panOutcome(p.dx, v, columnWidth, index, count) : 0;
+      if (dir) go(visibleSteps[index + dir].key);
+      else { setSliding(true); setDragDx(0); }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   // Alt+← / Alt+→ walk the journey. Plain arrows are left alone — they belong
@@ -379,7 +441,7 @@ export default function AppShell({ step }) {
           single block, so their relative positions hold still and JoinLayer can
           run a curve from a card in one column to its target in the other. */}
       <div style={bodyRowStyle}>
-      <div ref={attachViewport} style={viewportStyle} aria-live="polite">
+      <div ref={attachViewport} style={viewportStyle} aria-live="polite" onPointerDown={onPanStart}>
         <div style={overviewOn ? { height: ribbonHeight * overviewScale, overflow: 'hidden' } : undefined}>
         {/* JoinLayer lives on the ribbon, alongside the columns it links. It
             measures against its own parent, and that parent has to be the
@@ -395,7 +457,7 @@ export default function AppShell({ step }) {
             // A short stage still has to fill the screen; a tall one grows the
             // ribbon and, with it, the viewport's scrollbar.
             minHeight: (overviewOn ? viewportHeight / overviewScale : viewportHeight) || undefined,
-            transform: overviewOn ? `translateX(${overviewInset}px) scale(${overviewScale})` : `translateX(${offset}px)`,
+            transform: overviewOn ? `translateX(${overviewInset}px) scale(${overviewScale})` : `translateX(${offset + dragDx}px)`,
             transformOrigin: '0 0',
             transition: sliding ? ribbonStyle.transition : 'none',
           }}
