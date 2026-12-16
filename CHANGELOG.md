@@ -4,6 +4,20 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.7.1 — 2026-12-16
+
+- **The assistant waits as long as a query may run.** Its wait on the AI
+  provider was fixed at one minute, whatever the query timeout set in Admin;
+  it now follows that timeout plus 30 seconds (one minute at least, three for
+  the Claude subscription).
+- **Security alerts and new versions by email**, if the admin asks: a box on
+  the first account's form and a line in Admin › Settings. The address is sent
+  once, never with the daily telemetry ping, and can be withdrawn there.
+- The cost of each request to the assistant is recorded (kept 400 days), with
+  `scripts/aiUsageStats.js` to read it.
+- The repository is open to external contributors (CLA, `CONTRIBUTING.md`,
+  expanded `ARCHITECTURE.md`).
+
 ## 0.7.0 — 2026-11-25
 
 - **Forgot password.** A "Forgot password?" link on the sign-in page mails a
