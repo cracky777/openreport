@@ -6,6 +6,7 @@ import { applyModelProposal } from '../utils/modelProposal';
 import { layoutPositions } from '../utils/diagramLayout';
 import { autoFlagColumns } from '../utils/autoFlagColumns';
 import { getColumnType, readOverride } from '../utils/modelEditorHelpers';
+import { calculatedFields } from '../utils/calculatedFields';
 
 // The model assistant beside a report, in the studio's one conversation:
 // identify the relationships, join the tables, flag the columns, measures,
@@ -39,8 +40,9 @@ const draftOf = ({ model, all, columns }) => ({
   available: all.filter((t) => !(model.selected_tables || []).includes(t)),
   joins: model.joins || [],
   roles: rolesOf(model.table_positions),
-  dimensions: (model.dimensions || []).filter((d) => d.table && d.column).map((d) => ({ table: d.table, column: d.column, role: d.role })),
-  measures: (model.measures || []).filter((m) => m.table && m.column).map((m) => ({ table: m.table, column: m.column, aggregation: m.aggregation, role: m.role })),
+  dimensions: (model.dimensions || []).filter((d) => d.table && d.column).map((d) => ({ table: d.table, column: d.column, role: d.role, description: d.description, synonyms: d.synonyms })),
+  measures: (model.measures || []).filter((m) => m.table && m.column).map((m) => ({ table: m.table, column: m.column, aggregation: m.aggregation, role: m.role, description: m.description, synonyms: m.synonyms })),
+  calculated: calculatedFields(model),
   domains: model.domains || [],
 });
 

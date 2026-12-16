@@ -381,3 +381,22 @@ describe('propose_file_shape', () => {
     expect(sample.rows).toEqual([{ row: 1, cells: ['Compte', 'janv.-24', 'févr.-24'] }, { row: 2, cells: ['601', '100', '110'] }]);
   });
 });
+
+// What users taught Let's Talk (synonyms, a description) and the figures made
+// in reports were invisible to the model assistant: it asked again what a
+// field meant and proposed again a measure the model already had.
+describe('the model assistant reads the glossary and the calculated fields', () => {
+  const { buildModelPrompt } = require('../utils/ai/modelAssistant');
+  test('notes on a column, made fields listed apart', () => {
+    const draft = cleanDraft({
+      tables: { sales: [{ column: 'amt', type: 'numeric' }, { column: 'region', type: 'text' }] },
+      dimensions: [{ table: 'sales', column: 'region', synonyms: ['zone', 'area'], description: 'Sales region of the store' }],
+      measures: [{ table: 'sales', column: 'amt', aggregation: 'sum', synonyms: ['revenue'] }],
+      calculated: [{ label: 'Margin rate', kind: 'measure' }, { label: 'Zone label', kind: 'dimension' }, { label: '' }],
+    });
+    const prompt = buildModelPrompt({ modelName: 'm', draft, topics: [], canReadColumns: false });
+    expect(prompt).toContain('region text D (aka zone/area "Sales region of the store")');
+    expect(prompt).toContain('amt numeric M:sum (aka revenue)');
+    expect(prompt).toContain('Margin rate (measure) · Zone label (dimension)');
+  });
+});

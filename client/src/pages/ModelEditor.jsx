@@ -31,6 +31,7 @@ import {
   isNumeric, isDateType, getColumnType, readOverride, writeOverride,
 } from '../utils/modelEditorHelpers';
 import { mergeModelSave, savedModelFields } from '../utils/mergeModelEdits';
+import { calculatedFields } from '../utils/calculatedFields';
 
 const _hs0 = { padding: 40, color: 'var(--text-disabled)' };
 const _hs1 = { height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
@@ -688,8 +689,9 @@ export default function ModelEditor() {
     available: allTables.filter((t) => !selectedTables.includes(t)),
     joins,
     roles: Object.fromEntries(Object.entries(tablePositions).filter(([, p]) => p && p.tableType).map(([t, p]) => [t, p.tableType])),
-    dimensions: dimensions.filter((d) => d.table && d.column).map((d) => ({ table: d.table, column: d.column, role: d.role })),
-    measures: measures.filter((m) => m.table && m.column).map((m) => ({ table: m.table, column: m.column, aggregation: m.aggregation, role: m.role })),
+    dimensions: dimensions.filter((d) => d.table && d.column).map((d) => ({ table: d.table, column: d.column, role: d.role, description: d.description, synonyms: d.synonyms })),
+    measures: measures.filter((m) => m.table && m.column).map((m) => ({ table: m.table, column: m.column, aggregation: m.aggregation, role: m.role, description: m.description, synonyms: m.synonyms })),
+    calculated: calculatedFields({ dimensions, measures }),
     domains,
   }), [selectedTables, tableColumns, allTables, joins, tablePositions, dimensions, measures, domains]);
   const applyAssistantProposal = useCallback(async (proposal) => {

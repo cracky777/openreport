@@ -55,7 +55,12 @@ const name = (v) => (typeof v === 'string' && v.length > 0 && v.length <= MAX_NA
  * The editor's draft, re-projected: whatever else the client sent is dropped.
  * `fieldRoles` maps `table.column` to the glossary role the draft already
  * gives it, so the assistant sees what is known and fills the rest.
- * @returns {object|null} { tables: {t: [{column, type}]}, joins, roles, dimensions: Set, measures: [], domains: [], fieldRoles: {} }
+ * `fieldNotes` maps `table.column` to what the glossary says of it — its
+ * description and the words users call it by (taught in Let's Talk too) —
+ * and `calculated` lists the measures and dimensions made from others
+ * (reports, the report assistant), which this assistant reads but does not
+ * change: without them it proposed again what the model already had.
+ * @returns {object|null} { tables: {t: [{column, type}]}, joins, roles, dimensions: Set, measures: [], domains: [], fieldRoles: {}, fieldNotes: {}, calculated: [] }
  */
 function cleanDraft(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -83,12 +88,24 @@ function cleanDraft(raw) {
   for (const d of dims) if (domains.roleFits(d.role, 'dimension')) fieldRoles[`${d.table}.${d.column}`] = d.role;
   const meas = (Array.isArray(src.measures) ? src.measures : []).filter((m) => m && has(m.table, m.column) && AGGREGATIONS.includes(m.aggregation));
   for (const m of meas) if (domains.roleFits(m.role, 'measure')) fieldRoles[`${m.table}.${m.column}`] = m.role;
+  const fieldNotes = {};
+  for (const f of [...dims, ...(Array.isArray(src.measures) ? src.measures : []).filter((m) => m && has(m.table, m.column))]) {
+    const description = typeof f.description === 'string' ? f.description.trim().slice(0, 160) : '';
+    const synonyms = (Array.isArray(f.synonyms) ? f.synonyms : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 6).map((x) => x.trim().slice(0, 40));
+    const key = `${f.table}.${f.column}`;
+    if ((description || synonyms.length) && !fieldNotes[key]) fieldNotes[key] = { description, synonyms };
+  }
+  const calculated = (Array.isArray(src.calculated) ? src.calculated : []).slice(0, 60)
+    .filter((c) => c && typeof c.label === 'string' && c.label.trim())
+    .map((c) => ({ label: c.label.trim().slice(0, 80), kind: c.kind === 'dimension' ? 'dimension' : 'measure' }));
   return {
     tables, available, joins, roles,
     dimensions: new Set(dims.map((d) => `${d.table}.${d.column}`)),
     measures: meas.map((m) => ({ table: m.table, column: m.column, aggregation: m.aggregation })),
     domains: domains.cleanDomains(src.domains),
     fieldRoles,
+    fieldNotes,
+    calculated,
   };
 }
 
@@ -277,9 +294,15 @@ function draftLines(draft) {
       const flag = draft.dimensions.has(`${t}.${c.column}`) ? ' D' : '';
       const meas = draft.measures.filter((m) => m.table === t && m.column === c.column).map((m) => ` M:${m.aggregation}`).join('');
       const role = draft.fieldRoles[`${t}.${c.column}`];
-      return `${c.column} ${c.type}${flag}${meas}${role ? ` =${role}` : ''}`;
+      const note = (draft.fieldNotes || {})[`${t}.${c.column}`];
+      const said = note ? [note.synonyms.length ? `aka ${note.synonyms.join('/')}` : '', note.description ? `"${note.description}"` : ''].filter(Boolean).join(' ') : '';
+      return `${c.column} ${c.type}${flag}${meas}${role ? ` =${role}` : ''}${said ? ` (${said})` : ''}`;
     });
     lines.push(`- ${t}${role}: ${cells.join(', ')}`);
+  }
+  const calc = draft.calculated || [];
+  if (calc.length) {
+    lines.push(`- Already made from other fields (in reports, or by the report assistant; not yours to change, never propose them again): ${calc.map((c) => `${c.label} (${c.kind})`).join(' · ')}`);
   }
   return lines;
 }
