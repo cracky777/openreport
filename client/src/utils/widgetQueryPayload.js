@@ -151,6 +151,7 @@ export function buildWidgetQueryPayload(widget, wId, ctx) {
     if (style === 'search') searchSlicerDims.set(dim, w.config?.searchMatch === 'starts_with' ? 'starts_with' : 'contains');
     const isBetweenStyle = style === 'dateRange'
       || style === 'dateBetween'
+      || style === 'dateRelative'
       || (style === 'dateCalendar' && w.config?.dateCalendarMode === 'between');
     if (isBetweenStyle) rangeSlicerDims.add(dim);
   }
@@ -162,8 +163,12 @@ export function buildWidgetQueryPayload(widget, wId, ctx) {
       // ISO date strings sort lexically the same as chronologically.
       // Non-ISO date formats would need Date-coerced comparison, but
       // every date slicer in this codebase emits ISO via toLocalInputDate.
+      // Bounds are whole days: a slicer carries the days the author picked
+      // at both ends of its selection (FilterWidget's withBounds), and a
+      // loaded value may be a timestamp — its time would cut the last day.
       const sorted = [...arr].map((x) => String(x)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-      mergedFilters[k] = { op: 'between', value: [sorted[0], sorted[sorted.length - 1]] };
+      const day = (x) => (/^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(0, 10) : x);
+      mergedFilters[k] = { op: 'between', value: [day(sorted[0]), day(sorted[sorted.length - 1])] };
     }
   }
   // A search slicer holds the typed text, not values to match: it filters as

@@ -58,6 +58,16 @@ const searchSlicerInput = {
   outline: 'none', boxSizing: 'border-box', backgroundColor: 'var(--bg-panel)', lineHeight: 'normal',
 };
 
+// A range slicer filters the report on the dates the author PICKED, not on
+// the dates it happens to have loaded: its list of values is capped (1000,
+// oldest first), so a year picked past the cap was cut at the last loaded day
+// (01/01 → 31/12 filtered up to 26/09 on data starting three years earlier).
+// The picked bounds ride at both ends of the selection; widgetQueryPayload
+// turns a range slicer's selection into BETWEEN its first and last day.
+const withBounds = (start, inRange, end) => [
+  start, ...inRange.filter((v) => v !== start && v !== end), end,
+];
+
 export default memo(function FilterWidget({ data, config, onFilterChange, activeSelection, onSearchValues }) {
   const [selected, setSelected] = useState(activeSelection || config?.selectedValues || []);
 
@@ -186,7 +196,7 @@ export default memo(function FilterWidget({ data, config, onFilterChange, active
     defaultRangeApplied.current = true;
     const from = new Date(config.dateFrom);
     const to = new Date(config.dateTo + 'T23:59:59');
-    const filtered = values.filter((v) => { const d = new Date(v); return !isNaN(d) && d >= from && d <= to; });
+    const filtered = withBounds(config.dateFrom, values.filter((v) => { const d = new Date(v); return !isNaN(d) && d >= from && d <= to; }), config.dateTo);
     setSelected(filtered);
     onFilterChange?.(filtered);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -329,13 +339,13 @@ export default memo(function FilterWidget({ data, config, onFilterChange, active
       // Clear the cross-filter while the range is incomplete so consumers
       // see the full dataset until the user commits both dates.
       if (!start || !end) { setSelected([]); onFilterChange?.([]); return; }
-      const filtered = values.filter((v) => {
+      const filtered = withBounds(start, values.filter((v) => {
         const d = new Date(v);
         if (isNaN(d)) return false;
         if (d < new Date(start)) return false;
         if (d > new Date(end + 'T23:59:59')) return false;
         return true;
-      });
+      }), end);
       setSelected(filtered);
       onFilterChange?.(filtered);
     };
@@ -422,13 +432,15 @@ export default memo(function FilterWidget({ data, config, onFilterChange, active
 
     const applyRelative = (val, unit) => {
       const cutoff = computeCutoff(val, unit);
-      const filtered = values.filter((v) => {
+      // No upper bound: the most recent dates are exactly the ones a capped
+      // list (oldest first) leaves out, so the window ends at the far future.
+      const filtered = withBounds(toLocalInputDate(cutoff), values.filter((v) => {
         const d = new Date(v);
         if (isNaN(d)) return false;
         // Compare date-only (strip time component)
         const dDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
         return dDate >= cutoff;
-      });
+      }), '9999-12-31');
       setSelected(filtered);
       onFilterChange?.(filtered);
     };
