@@ -219,14 +219,14 @@ async function checkedSqlTables(list, row) {
       try { conn?.close(); } catch { /* already closed */ }
     }
   }
-  const { tables, errors } = sqlTables.validateSqlTables(list, { existing });
+  const { tables, errors } = sqlTables.validateSqlTables(list, { existing, source: row });
   return errors.length ? { error: errors.join(' ') } : { tables };
 }
 
 // The first rows and the columns of a SQL table being written.
 async function previewSqlTable(row, body, res) {
   const { name = 'sql_table', sql } = body || {};
-  const { tables, errors } = sqlTables.validateSqlTables([{ name, sql }]);
+  const { tables, errors } = sqlTables.validateSqlTables([{ name, sql }], { source: row });
   if (errors.length) return res.status(400).json({ error: errors.join(' ') });
   let conn;
   try {

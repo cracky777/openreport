@@ -57,12 +57,143 @@ function cleanSql(sql) {
   return { sql: text };
 }
 
+// ─── Where a SQL table may read ───
+// A SQL table reads the connection's own data: the BigQuery dataset, the
+// database of the others. Its account may well reach further — another
+// project, another database — but a table of this connection that quietly
+// reads elsewhere is confusing (and, in BigQuery, billed to this project): the
+// other data gets its own connection. The account still decides what it may read.
+
+// Where the connection's tables are, by the qualifier a query may give them.
+// { kind: 'database'|'catalog', name, parts } — `parts`: how many parts of a
+// name stand before the table when it names that container (db.table = 1,
+// db.schema.table = 2); null: nothing to check.
+function scopeOf(row) {
+  if (!row) return null;
+  const extra = (() => {
+    if (!row.extra_config) return {};
+    if (typeof row.extra_config === 'object') return row.extra_config;
+    try { return JSON.parse(row.extra_config) || {}; } catch { return {}; }
+  })();
+  const t = row.db_type;
+  if (t === 'bigquery') {
+    // Mirrors dbConnector: a dataset written `project.dataset` names its project.
+    const raw = String(extra.dataset || row.db_name || '');
+    const dot = raw.indexOf('.');
+    const project = dot > 0 ? raw.slice(0, dot) : String(extra.projectId || row.db_name || '');
+    const dataset = dot > 0 ? raw.slice(dot + 1) : raw;
+    return dataset ? { kind: 'bigquery', project, dataset } : null;
+  }
+  if (t === 'mysql') return row.db_name ? { kind: 'database', name: row.db_name, parts: 1 } : null;
+  if (t === 'clickhouse') return { kind: 'database', name: row.db_name || 'default', parts: 1 };
+  if (['postgres', 'azure_postgres', 'redshift', 'mssql', 'azure_sql', 'snowflake'].includes(t)) {
+    return row.db_name ? { kind: 'database', name: row.db_name, parts: 2 } : null;
+  }
+  if (t === 'databricks') return extra.catalog ? { kind: 'catalog', name: extra.catalog, parts: 2 } : null;
+  if (t === 'oracle') return { kind: 'oracle' };
+  return null;
+}
+
+// The SQL with comments and texts blanked out, quoted names kept.
+const withoutTexts = (sql) => String(sql)
+  .replace(/--[^\n]*/g, ' ')
+  .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  .replace(/'(?:[^'\\]|''|\\.)*'/g, "''");
+
+const PART = /^(`[^`]+`|"[^"]+"|\[[^\]]+\]|[A-Za-z_][\w$-]*\*?)/;
+const unquote = (p) => p.replace(/^[`"[]|[`"\]]$/g, '');
+
+// The table names a query reads — after FROM, JOIN, and the commas of a FROM
+// list — each as its parts ([project, dataset, table] …). A FROM inside a
+// function — EXTRACT(YEAR FROM day), TRIM(x FROM y) — or IS DISTINCT FROM is
+// no table.
+function tableRefsOf(sql) {
+  const text = withoutTexts(sql);
+  // Where each parenthesis opens, to tell a subquery from a function's FROM.
+  const opens = [];
+  const inner = new Array(text.length).fill(-1);
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '(') opens.push(i);
+    else if (text[i] === ')') opens.pop();
+    inner[i] = opens.length ? opens[opens.length - 1] : -1;
+  }
+  const refs = [];
+  const read = (at) => {
+    let i = at;
+    while (/\s/.test(text[i] || '')) i += 1;
+    const parts = [];
+    for (;;) {
+      const m = PART.exec(text.slice(i));
+      if (!m) break;
+      parts.push(...(m[1][0] === '`' ? unquote(m[1]).split('.') : [unquote(m[1])]));
+      i += m[1].length;
+      if (text[i] !== '.') break;
+      i += 1;
+    }
+    if (text[i] === '@') parts.push('@'); // an Oracle database link: t@link
+    while (/\s/.test(text[i] || '')) i += 1;
+    return parts.length && text[i] !== '(' ? { parts, end: i } : null;
+  };
+  const re = /\b(FROM|JOIN)\b/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    if (m[1].toUpperCase() === 'FROM') {
+      if (/\bDISTINCT\s*$/i.test(text.slice(0, m.index))) continue;
+      const open = inner[m.index];
+      if (open >= 0 && !/^\(\s*(SELECT|WITH)\b/i.test(text.slice(open))) continue;
+    }
+    let ref = read(m.index + m[0].length);
+    while (ref) {
+      refs.push(ref.parts);
+      if (m[1].toUpperCase() !== 'FROM') break;
+      // An alias, then a comma: the FROM list goes on.
+      const rest = text.slice(ref.end);
+      const next = /^(?:(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|HAVING|LIMIT|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|UNION|WINDOW|QUALIFY)\b)[A-Za-z_]\w*\s*)?,/i.exec(rest);
+      ref = next ? read(ref.end + next[0].length) : null;
+    }
+  }
+  return refs;
+}
+
+const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+
+/**
+ * The first table a query reads outside the connection, as a sentence; null
+ * when it reads only the connection's data. `row`: the datasource.
+ */
+function outsideOf(sql, row) {
+  const scope = scopeOf(row);
+  if (!scope) return null;
+  for (const parts of tableRefsOf(sql)) {
+    const name = parts.filter((p) => p !== '@').join('.');
+    if (scope.kind === 'oracle') {
+      if (parts.includes('@')) return `${name} is read through a database link: a SQL table reads this connection's database only.`;
+      continue;
+    }
+    if (scope.kind === 'bigquery') {
+      if (parts.length >= 3 && (!same(parts[parts.length - 3], scope.project) || !same(parts[parts.length - 2], scope.dataset))) {
+        return `${name} is outside this connection: a SQL table reads the dataset ${scope.project}.${scope.dataset} only. Another project or dataset gets its own connection.`;
+      }
+      if (parts.length === 2 && !same(parts[0], scope.dataset)) {
+        return `${name} is outside this connection: a SQL table reads the dataset ${scope.project}.${scope.dataset} only. Another dataset gets its own connection.`;
+      }
+      continue;
+    }
+    if (parts.length > scope.parts + 1) return `${name} is outside this connection: a SQL table reads the ${scope.kind} ${scope.name} only.`;
+    if (parts.length === scope.parts + 1 && !same(parts[0], scope.name)) {
+      return `${name} is outside this connection: a SQL table reads the ${scope.kind} ${scope.name} only. Another ${scope.kind} gets its own connection.`;
+    }
+  }
+  return null;
+}
+
 /**
  * Checks a list sent by the editor. `existing`: the names of the database's own
- * tables, which a SQL table may not hide.
+ * tables, which a SQL table may not hide. `source`: the datasource, whose
+ * dataset or database the queries must stay in (outsideOf).
  * @returns {{ tables: {name, sql}[], errors: string[] }}
  */
-function validateSqlTables(list, { existing = [] } = {}) {
+function validateSqlTables(list, { existing = [], source = null } = {}) {
   const errors = [];
   if (!Array.isArray(list)) return { tables: [], errors: ['sqlTables must be a list'] };
   if (list.length > MAX_TABLES) errors.push(`At most ${MAX_TABLES} SQL tables per connection.`);
@@ -79,6 +210,8 @@ function validateSqlTables(list, { existing = [] } = {}) {
     seen.add(key);
     const { sql, error } = cleanSql(t && t.sql);
     if (error) { errors.push(`${name}: ${error}`); continue; }
+    const outside = outsideOf(sql, source);
+    if (outside) { errors.push(`${name}: ${outside}`); continue; }
     tables.push({ name, sql });
   }
   return { tables, errors };
@@ -176,4 +309,5 @@ function withSqlTablesConnector(conn, datasource) {
 module.exports = {
   parseSqlTables, cleanSql, validateSqlTables, withSqlTables, previewSql,
   columnsFromRows, withSqlTablesConnector, structureOf, writeWordOf, MAX_TABLES,
+  tableRefsOf, outsideOf,
 };

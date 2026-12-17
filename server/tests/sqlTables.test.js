@@ -82,6 +82,51 @@ describe('what a SQL table may be', () => {
   });
 });
 
+describe('where a SQL table may read', () => {
+  const BQ = { db_type: 'bigquery', db_name: 'my-proj', extra_config: JSON.stringify({ projectId: 'my-proj', dataset: 'sales' }) };
+  test('BigQuery: the dataset of the connection, in its project', () => {
+    for (const sql of [
+      'SELECT * FROM orders',
+      'SELECT * FROM sales.orders o JOIN `my-proj.sales.customers` c ON c.id = o.cid',
+      'SELECT * FROM `my-proj`.sales.orders, sales.customers AS c',
+      'SELECT EXTRACT(YEAR FROM o.day) AS y FROM orders o WHERE a IS DISTINCT FROM b.c',
+      "SELECT * FROM orders WHERE note = 'from other-proj.x.y'",
+      'WITH x AS (SELECT * FROM sales.orders) SELECT * FROM x, UNNEST(x.items) AS i',
+    ]) expect(sqlTables.outsideOf(sql, BQ)).toBeNull();
+    expect(sqlTables.outsideOf('SELECT * FROM `other-proj.sales.orders`', BQ))
+      .toMatch(/other-proj\.sales\.orders is outside this connection: a SQL table reads the dataset my-proj\.sales only/);
+    expect(sqlTables.outsideOf('SELECT * FROM orders o JOIN other-proj.ds.t ON 1 = 1', BQ)).toMatch(/other-proj\.ds\.t is outside/);
+    expect(sqlTables.outsideOf('SELECT * FROM orders, (SELECT * FROM finance.ledger) l', BQ)).toMatch(/finance\.ledger is outside/);
+    expect(sqlTables.outsideOf('SELECT * FROM orders, finance.ledger', BQ)).toMatch(/finance\.ledger is outside/);
+    // A dataset written project.dataset names its own project.
+    const pub = { db_type: 'bigquery', db_name: 'billing', extra_config: { projectId: 'billing', dataset: 'bigquery-public-data.thelook' } };
+    expect(sqlTables.outsideOf('SELECT * FROM `bigquery-public-data.thelook.orders`', pub)).toBeNull();
+    expect(sqlTables.outsideOf('SELECT * FROM `billing.thelook.orders`', pub)).toMatch(/outside/);
+  });
+  test('the other databases: their own database', () => {
+    const my = { db_type: 'mysql', db_name: 'shop' };
+    expect(sqlTables.outsideOf('SELECT o.id FROM shop.orders o JOIN customers c ON c.id = o.cid', my)).toBeNull();
+    expect(sqlTables.outsideOf('SELECT * FROM hr.staff', my)).toMatch(/hr\.staff is outside this connection: a SQL table reads the database shop only/);
+    const ms = { db_type: 'mssql', db_name: 'Shop' };
+    expect(sqlTables.outsideOf('SELECT * FROM dbo.orders JOIN [shop].[dbo].[customers] c ON 1 = 1', ms)).toBeNull();
+    expect(sqlTables.outsideOf('SELECT * FROM [HR].[dbo].[staff]', ms)).toMatch(/HR\.dbo\.staff is outside/);
+    expect(sqlTables.outsideOf('SELECT * FROM linked.HR.dbo.staff', ms)).toMatch(/outside/);
+    expect(sqlTables.outsideOf('SELECT * FROM other_db.public.t', { db_type: 'redshift', db_name: 'dev' })).toMatch(/outside/);
+    expect(sqlTables.outsideOf('SELECT * FROM "DEV".public.t', { db_type: 'snowflake', db_name: 'dev' })).toBeNull();
+    expect(sqlTables.outsideOf('SELECT * FROM staff@hr_link', { db_type: 'oracle', db_name: 'x' })).toMatch(/database link/);
+    expect(sqlTables.outsideOf('SELECT * FROM hr.staff', { db_type: 'oracle', db_name: 'x' })).toBeNull();
+    expect(sqlTables.outsideOf('SELECT * FROM other.s.t', { db_type: 'databricks', extra_config: { catalog: 'main' } })).toMatch(/the catalog main only/);
+  });
+  test('a connection refuses one, with the reason', () => {
+    const { tables, errors } = sqlTables.validateSqlTables(
+      [{ name: 'ok', sql: 'SELECT * FROM orders' }, { name: 'away', sql: 'SELECT * FROM `x.y.z`' }],
+      { source: { db_type: 'bigquery', db_name: 'p', extra_config: { dataset: 'd' } } },
+    );
+    expect(tables.map((t) => t.name)).toEqual(['ok']);
+    expect(errors).toEqual(['away: x.y.z is outside this connection: a SQL table reads the dataset p.d only. Another project or dataset gets its own connection.']);
+  });
+});
+
 describe('how a query gets the SQL tables it names', () => {
   const t = [{ name: 'sales_by_region', sql: 'SELECT 1 AS a' }, { name: 'other', sql: 'SELECT 2 AS b' }];
   test('first, as common table expressions, only those it names', () => {
@@ -129,6 +174,10 @@ describe('a connection with SQL tables', () => {
 
     // A model on it: the visual's query carries the SQL table.
     const model = await request(app).post('/api/models').use(as(admin)).send({ name: `m-${Math.random()}`, datasourceId: ds });
+    // The model editor tells a SQL table from a table of the database.
+    const pick = await request(app).get(`/api/models/${model.body.model.id}/tables`).use(as(admin));
+    expect(pick.body.tables.find((t) => t.name === 'sales_by_region')).toMatchObject({ sqlTable: true, sourceName: 'pg' });
+    expect(pick.body.tables.find((t) => t.name === 'orders').sqlTable).toBeUndefined();
     db.prepare('UPDATE models SET selected_tables = ?, dimensions = ?, measures = ? WHERE id = ?').run(
       JSON.stringify(['sales_by_region']),
       JSON.stringify([{ name: 'sales_by_region.region', table: 'sales_by_region', column: 'region', type: 'string', label: 'Region' }]),

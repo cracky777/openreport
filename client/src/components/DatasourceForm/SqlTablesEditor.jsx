@@ -74,7 +74,7 @@ export default function SqlTablesEditor({ tables = [], onChange, preview }) {
         <div style={body}>
           <p style={intro}>
             Write a query and it becomes a table of this connection, which data models pick like the others.
-            It is read live, as a view would be: each visual sends it to the database. Read queries only (SELECT or WITH), one per table.
+            It is read live, as a view would be: each visual sends it to the database. Read queries only (SELECT or WITH), one per table, on this connection's own data: another project, dataset or database gets its own connection.
           </p>
           {tables.map((t, i) => {
             const issue = sqlTableProblem(t, tables);
