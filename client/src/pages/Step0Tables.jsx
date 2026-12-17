@@ -137,6 +137,9 @@ export default function Step0Tables({
                       style={_hs26}
                     />
                     <span style={_hs27}>{info.get(table)?.table || table}</span>
+                    {info.get(table)?.sqlTable && (
+                      <span style={sqlBadge} title={`A SQL table: a query written in the connection ${info.get(table).sourceName}, not a table of the database`}>SQL</span>
+                    )}
                   </label>
                 ))}
               </div>
@@ -158,3 +161,6 @@ export default function Step0Tables({
     </div>
   );
 }
+
+// A SQL table of the connection, beside the database's own tables.
+const sqlBadge = { marginLeft: 8, padding: '1px 6px', borderRadius: 4, fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: 'var(--accent-primary-text)', background: 'var(--accent-primary-soft)', border: '1px solid var(--accent-primary-border)' };

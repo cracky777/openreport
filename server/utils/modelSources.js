@@ -8,6 +8,7 @@
 const db = require('../db');
 const { createConnection, createModelConnection } = require('./dbConnector');
 const sourceCopies = require('./sourceCopies');
+const { parseSqlTables } = require('./sqlTables');
 
 const isFileSource = (ds) => !!ds && ds.db_type === 'duckdb' && String(ds.extra_config || '').includes('sourceFile');
 
@@ -127,18 +128,20 @@ function connectionForModel(model, datasource, opts = {}) {
 }
 
 // The tables a model can pick from, read in each source itself: a database
-// lists all of its tables, copied or not. [{ name, table, sourceId, sourceName }]
+// lists all of its tables, copied or not. [{ name, table, sourceId, sourceName,
+// sqlTable }] — `sqlTable`: a query written in the connection (sqlTables.js),
+// not a table of the database; the model editor says which is which.
 async function tablesOf(model) {
-  if (!isCombined(model)) {
-    const own = sourceRow(model.datasource_id);
-    return (await createConnection(own).getTables()).map((name) => ({ name, table: name, sourceId: own.id, sourceName: own.name }));
-  }
+  const listed = async (source, prefix = '') => {
+    const sql = new Set(parseSqlTables(source.sql_tables).map((t) => t.name.toLowerCase()));
+    return (await createConnection(source).getTables()).map((table) => ({
+      name: prefix + table, table, sourceId: source.id, sourceName: source.name,
+      ...(sql.has(String(table).toLowerCase()) ? { sqlTable: true } : {}),
+    }));
+  };
+  if (!isCombined(model)) return listed(sourceRow(model.datasource_id));
   const out = [];
-  for (const p of sourcePlan(model)) {
-    for (const table of await createConnection(p.source).getTables()) {
-      out.push({ name: p.prefix + table, table, sourceId: p.source.id, sourceName: p.source.name });
-    }
-  }
+  for (const p of sourcePlan(model)) out.push(...await listed(p.source, p.prefix));
   return out;
 }
 
