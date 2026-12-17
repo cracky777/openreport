@@ -1513,9 +1513,11 @@ export default function Editor({ reportId } = {}) {
       const list = pages.map((p) => (p.id === here
         ? { ...p, layout: st.layout, widgets: st.widgets }
         : { ...p, ...(pagesDataRef.current[p.id] || { layout: [], widgets: {} }) }));
-      const result = applyReportChanges(proposal, { pages: list, currentIdx: currentPageIdx, pageWidth: st.pageWidth, pageHeight: st.pageHeight, effectiveModel: withDefined, widgetTypes: WIDGET_TYPES, title: report?.title || '' });
+      const result = applyReportChanges(proposal, { pages: list, currentIdx: currentPageIdx, pageWidth: st.pageWidth, pageHeight: st.pageHeight, effectiveModel: withDefined, widgetTypes: WIDGET_TYPES, title: title || '' });
       if (result.error) { toast(result.error); return null; }
-      if (!result.applied && !defined.length) { toast('None of these changes fits the report any more'); return null; }
+      // A new name for the report, as the studio applies it: saved with Save.
+      const renamed = typeof proposal.title === 'string' && proposal.title.trim() && proposal.title.trim() !== title ? proposal.title.trim() : null;
+      if (!result.applied && !defined.length && !renamed) { toast('None of these changes fits the report any more'); return null; }
       const kept = new Set(result.pages.map((p) => p.id));
       for (const id of Object.keys(pagesDataRef.current)) if (!kept.has(id)) delete pagesDataRef.current[id];
       for (const p of result.pages) if (p.id !== here) pagesDataRef.current[p.id] = { layout: p.layout || [], widgets: p.widgets || {} };
@@ -1531,8 +1533,9 @@ export default function Editor({ reportId } = {}) {
         history.set({ layout: result.pages[idx].layout || [], widgets: result.pages[idx].widgets || {} });
       }
       if (proposal.measureOverrides && Object.keys(proposal.measureOverrides).length) setSettings((s) => withMeasureFormats(s, proposal));
+      if (renamed) setTitle(renamed);
       const skipped = result.skipped ? ` (${result.skipped} no longer applicable)` : '';
-      return { note: `Applied${skipped} — Ctrl+Z undoes the changes to this page${result.pages.length > 1 ? ', other pages change in place' : ''}.` };
+      return { note: `Applied${skipped}${renamed ? `, report renamed "${renamed}"` : ''} — Ctrl+Z undoes the changes to this page${result.pages.length > 1 ? ', other pages change in place' : ''}. Save keeps them.` };
     }
     const result = applyWidgetsProposal(proposal, { ...pageStateRef.current, effectiveModel: withDefined, widgetTypes: WIDGET_TYPES });
     if (result.error) {
@@ -1546,7 +1549,7 @@ export default function Editor({ reportId } = {}) {
     // Formats for the measures the model leaves bare, under the report's own.
     if (proposal.measureOverrides && Object.keys(proposal.measureOverrides).length) setSettings((s) => withMeasureFormats(s, proposal));
     return { note: defined.length ? `Added to the page with ${defined.length} new measure${defined.length > 1 ? 's' : ''} — Ctrl+Z takes the visuals off, the measures stay` : 'Added to the page — Ctrl+Z to undo' };
-  }, [effectiveModel, model, setLayoutAndWidgets, report?.workspace_id, report?.title, pages, currentPageIdx, history]);
+  }, [effectiveModel, model, setLayoutAndWidgets, report?.workspace_id, title, pages, currentPageIdx, history]);
 
   // ── Frame-merge of adjacent visuals ─────────────────────────────────
   // Membership lives on each member's config.mergeGroup; the separator
