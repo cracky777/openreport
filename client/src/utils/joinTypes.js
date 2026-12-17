@@ -28,3 +28,11 @@ export function joinTypeMismatch(fromType, toType) {
   const b = typeFamily(toType);
   return a && b && a !== b ? { from: a, to: b } : null;
 }
+
+// Each column's database type by table, as the join detection takes it
+// (server utils/relationships.js): from the column lists of the columns route.
+export function columnTypesOf(tables, columnsByTable) {
+  return Object.fromEntries(tables.map((t) => [t, Object.fromEntries((columnsByTable[t] || [])
+    .filter((c) => c && c.column_name && c.data_type)
+    .map((c) => [c.column_name, String(c.data_type).slice(0, 100)]))]));
+}

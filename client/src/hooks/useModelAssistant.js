@@ -7,6 +7,7 @@ import { layoutPositions } from '../utils/diagramLayout';
 import { autoFlagColumns } from '../utils/autoFlagColumns';
 import { getColumnType, readOverride } from '../utils/modelEditorHelpers';
 import { calculatedFields } from '../utils/calculatedFields';
+import { columnTypesOf } from '../utils/joinTypes';
 
 // The model assistant beside a report, in the studio's one conversation:
 // identify the relationships, join the tables, flag the columns, measures,
@@ -121,7 +122,7 @@ export function useModelAssistant({ modelId, onModelChanged, keepKey, conversati
       if (added.length) {
         try {
           const names = Object.fromEntries(tables.map((t) => [t, (loaded[t] || []).map((c) => c.column_name)]));
-          const found = (await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns: names, joins: next.joins, roles: rolesOf(next.tablePositions), byName: true })).data;
+          const found = (await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns: names, types: columnTypesOf(tables, loaded), joins: next.joins, roles: rolesOf(next.tablePositions), byName: true })).data;
           next.joins = [...next.joins, ...(found.joins || []).map(({ reason: _r, ...j }) => j)];
           for (const [t, role] of Object.entries(found.roles || {})) if (!next.tablePositions[t]?.tableType) next.tablePositions[t] = { ...next.tablePositions[t], tableType: role };
         } catch { /* keys unreadable: the assistant proposes the joins on its next turn */ }

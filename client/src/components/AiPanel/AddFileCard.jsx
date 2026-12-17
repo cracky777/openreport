@@ -8,6 +8,7 @@ import { useFileOptions, missingSheets, acceptFiles } from '../../utils/importFi
 import { uploadEach } from '../../utils/multiFileImport';
 import { autoFlagColumns } from '../../utils/autoFlagColumns';
 import { cardStyle, rowStyle, iconStyle, titleStyle, subStyle, actionsStyle, quietBtn, applyBtn, doneStyle } from './actionCardStyles';
+import { columnTypesOf } from '../../utils/joinTypes';
 
 // The data the user asks for is not in the model (a budget, targets, another
 // table): instead of sending them to the model editor, the card takes the
@@ -96,7 +97,7 @@ export default function AddFileCard({ proposal, initialFiles = [], onOutcome, on
       const names = Object.fromEntries(tables.map((t) => [t, columns[t].map((c) => c.column_name)]));
       let detected = { joins: [], roles: {}, skipped: [] };
       try {
-        detected = (await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns: names, joins: model.joins || [], roles, byName: true })).data;
+        detected = (await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns: names, types: columnTypesOf(tables, columns), joins: model.joins || [], roles, byName: true })).data;
       } catch { /* keys unreadable: the user joins by hand in the model editor */ }
       const joins = (detected.joins || []).map(({ reason: _r, ...j }) => j);
       setFound({ model, added, tables, columns, joins, roles: detected.roles || {}, skipped: detected.skipped || [], sourceNames });

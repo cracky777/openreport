@@ -8,6 +8,7 @@
 // (named so, or holding Date, Year and Month) is what every date column of
 // the other tables points at — one calendar per model, shared by its facts.
 
+const { joinTypeMismatch } = require('./joinTypes');
 const { makesLoop, secondPath, joinedPair } = require('./joinChecks');
 
 // Words that make a column a key: id, pk, fk, and the code / number /
@@ -210,7 +211,7 @@ function inferRoles(tables, joins, roles) {
   return inferred;
 }
 
-function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [], roles = {}, byName = false }) {
+function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [], roles = {}, byName = false, types = {} }) {
   const inModel = new Set(tables);
   const hasColumn = (t, c) => !columns[t] || columns[t].includes(c);
   const candidates = foreignKeys
@@ -248,6 +249,10 @@ function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [
     const skip = (why) => skipped.push({ ...cand, why });
     if (cand.from_table === cand.to_table) continue;
     if (joinedPair(current, cand.from_table, cand.to_table)) continue;
+    // A number matched with text fails in the report, not here: a region code
+    // of 10 was offered against a code of N (the names agreed).
+    const mismatch = joinTypeMismatch(types[cand.from_table]?.[cand.from_column], types[cand.to_table]?.[cand.to_column]);
+    if (mismatch) { skip(`it would match a ${mismatch.from} column with a ${mismatch.to} column`); continue; }
     // A fact on the one side would repeat every row of what points at it.
     if (role(cand.to_table) === 'fact') { skip('it would point at a fact table'); continue; }
     if (makesLoop(current, cand)) { skip('it would make a loop of relations'); continue; }

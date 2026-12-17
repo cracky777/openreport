@@ -478,11 +478,14 @@ const isName = (v) => typeof v === 'string' && v.length > 0 && v.length <= 256;
 router.post('/:id/relationships', authFor('write'), async (req, res) => {
   const source = getDatasource(req.params.id, req);
   if (!source) return res.status(404).json({ error: 'Datasource not found' });
-  const { tables, columns = {}, joins = [], roles = {}, byName = false } = req.body || {};
+  const { tables, columns = {}, joins = [], roles = {}, byName = false, types = {} } = req.body || {};
   const valid = Array.isArray(tables) && tables.length <= 500 && tables.every(isName)
     && columns && typeof columns === 'object' && Object.values(columns).every((c) => Array.isArray(c) && c.every(isName))
     && Array.isArray(joins) && joins.every((j) => j && ['from_table', 'from_column', 'to_table', 'to_column'].every((k) => isName(j[k])))
-    && roles && typeof roles === 'object' && Object.values(roles).every((r) => r === null || r === 'fact' || r === 'dimension');
+    && roles && typeof roles === 'object' && Object.values(roles).every((r) => r === null || r === 'fact' || r === 'dimension')
+    // Optional: each column's database type, so a number is never offered against text.
+    && types && typeof types === 'object' && !Array.isArray(types)
+    && Object.values(types).every((t) => t && typeof t === 'object' && Object.values(t).every((v) => typeof v === 'string' && v.length <= 100));
   if (!valid) return res.status(400).json({ error: "tables, columns, joins and roles are required in the model's shape" });
 
   // A database that cannot say (no such catalog, no right to read it) still
@@ -500,7 +503,7 @@ router.post('/:id/relationships', authFor('write'), async (req, res) => {
     conn?.close();
   }
   const cleanRoles = Object.fromEntries(Object.entries(roles).filter(([, r]) => r));
-  const found = detectRelationships({ tables, columns, foreignKeys, joins, roles: cleanRoles, byName: !!byName });
+  const found = detectRelationships({ tables, columns, foreignKeys, joins, roles: cleanRoles, byName: !!byName, types });
   res.json({ ...found, keysRead });
 });
 

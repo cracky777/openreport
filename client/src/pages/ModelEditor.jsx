@@ -34,6 +34,7 @@ import {
 } from '../utils/modelEditorHelpers';
 import { mergeModelSave, savedModelFields } from '../utils/mergeModelEdits';
 import { calculatedFields } from '../utils/calculatedFields';
+import { columnTypesOf } from '../utils/joinTypes';
 
 const _hs0 = { padding: 40, color: 'var(--text-disabled)' };
 const _hs1 = { height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
@@ -355,7 +356,7 @@ export default function ModelEditor() {
   const applyRelationships = useCallback(async (byName, columnsByTable, tables = selectedTables) => {
     const columns = Object.fromEntries(tables.map((t) => [t, (columnsByTable[t] || []).map((c) => c.column_name)]));
     const roles = Object.fromEntries(Object.entries(tablePositions).filter(([, p]) => p && p.tableType).map(([t, p]) => [t, p.tableType]));
-    const res = await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns, joins, roles, byName });
+    const res = await api.post(`/datasources/${model.datasource_id}/relationships`, { tables, columns, types: columnTypesOf(tables, columnsByTable), joins, roles, byName });
     return applyFound(res.data);
   }, [selectedTables, tablePositions, joins, model, applyFound]);
 

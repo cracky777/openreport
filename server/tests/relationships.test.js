@@ -281,3 +281,18 @@ test('the same code column in a fact and a table it opens joins them', () => {
   });
   expect(pairs(r.joins)).toEqual(['ventes.CODECLIENT>referentiel.CODECLIENT']);
 });
+
+// The names agreed, the types did not: a region code of 10 was offered
+// against a code of N, and the report failed on the first row.
+test('a key that names a table is not joined to a column of another type', () => {
+  const tables = ['fact_orders', 'dim_regions'];
+  const columns = { fact_orders: ['order_id', 'region_code', 'amount'], dim_regions: ['code', 'label'] };
+  const untyped = detectRelationships({ tables, columns, byName: true });
+  expect(pairs(untyped.joins)).toEqual(['fact_orders.region_code>dim_regions.code']);
+  const typed = detectRelationships({ tables, columns, byName: true, types: { fact_orders: { region_code: 'BIGINT' }, dim_regions: { code: 'VARCHAR' } } });
+  expect(typed.joins).toEqual([]);
+  expect(typed.skipped).toEqual([expect.objectContaining({ from_column: 'region_code', why: 'it would match a number column with a text column' })]);
+  // Same family, or a type it cannot read: joined as before.
+  expect(pairs(detectRelationships({ tables, columns, byName: true, types: { fact_orders: { region_code: 'INTEGER' }, dim_regions: { code: 'BIGINT' } } }).joins)).toHaveLength(1);
+  expect(pairs(detectRelationships({ tables, columns, byName: true, types: { fact_orders: { region_code: 'BIGINT' }, dim_regions: { code: 'GEOGRAPHY' } } }).joins)).toHaveLength(1);
+});

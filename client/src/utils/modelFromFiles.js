@@ -2,6 +2,7 @@ import api from './api';
 import { layoutPositions } from './diagramLayout';
 import { autoFlagColumns } from './autoFlagColumns';
 import { DATE_PARTS } from './modelProposal';
+import { columnTypesOf } from './joinTypes';
 
 // From an uploaded file to a report the assistant can build on, without the
 // screens the journey walks through: the model, then the blank report. Shared
@@ -109,7 +110,7 @@ export async function setUpModelFromFiles(modelId, datasourceId) {
   let found = { joins: [], roles: {}, skipped: [] };
   try {
     const names = Object.fromEntries(tables.map((t) => [t, columns[t].map((c) => c.column_name)]));
-    found = (await api.post(`/datasources/${datasourceId}/relationships`, { tables, columns: names, joins: [], roles: {}, byName: true })).data;
+    found = (await api.post(`/datasources/${datasourceId}/relationships`, { tables, columns: names, types: columnTypesOf(tables, columns), joins: [], roles: {}, byName: true })).data;
   } catch { /* keys unreadable: the assistant or the editor joins them */ }
   const joins = (found.joins || []).map(({ reason: _r, ...j }) => j);
   const roles = found.roles || {};
