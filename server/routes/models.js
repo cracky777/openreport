@@ -13,7 +13,7 @@ const { sanitizeFields, applyGlossaryPatch, stampGlossary } = require('../utils/
 const { getQueryTimeoutMs } = require('../utils/settingsHelper');
 const queryCache = require('../utils/queryCache');
 const rollupBuilder = require('../utils/rollupBuilder');
-const { requoteQualifiedRefs, quoteIdent, quoteAlias, restoreAliases, quoteTable, quoteCol, escapeLiteral, quoteLiteral, normalizeAggregation, capabilities } = require('../utils/sqlDialect');
+const { requoteQualifiedRefs, backtickRefsToAnsi, quoteIdent, quoteAlias, restoreAliases, quoteTable, quoteCol, escapeLiteral, quoteLiteral, normalizeAggregation, capabilities } = require('../utils/sqlDialect');
 const {
   castToString,
   castToNumber,
@@ -1256,6 +1256,15 @@ const queryHandler = asyncRoute(async (req, res) => {
       if (m && m.name && !allMeasures.find((x) => x.name === m.name)) {
         allMeasures.push(m);
       }
+    }
+  }
+  // Expressions name fields as "t"."c" or, as the expression editor writes
+  // them on BigQuery and MySQL, `t`.`c`: one form from here — the compiler,
+  // the cache's DuckDB copy and requoteQualifiedRefs read "t"."c", and the
+  // engine's own quotes are put back just before the SQL runs.
+  for (const list of [allDimensions, allMeasures]) {
+    for (const [i, f] of list.entries()) {
+      if (f && typeof f.expression === 'string' && f.expression.includes('`')) list[i] = { ...f, expression: backtickRefsToAnsi(f.expression) };
     }
   }
   // Per-measure time variants: "<base>@@tp:<preset>" entries in

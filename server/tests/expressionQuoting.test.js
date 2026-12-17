@@ -124,4 +124,27 @@ describe('BigQuery /query: model and report expressions alike', () => {
     expect(sql).toContain('(SUM(CAST(`items`.`amt` AS NUMERIC)) * 2) + 1');
     noDoubleQuotedRef(sql);
   });
+  test('fields written in backticks, as the expression editor inserts them on BigQuery', async () => {
+    const sql = await sqlOf({
+      dimensionNames: ['_calcdim.up'],
+      measureNames: ['_calc.__sql_check'],
+      extraDimensions: [{ name: '_calcdim.up', label: 'Up', type: 'string', table: 'items', column: '', expression: 'UPPER(`items`.`region`)' }],
+      extraMeasures: [{ name: '_calc.__sql_check', label: 'SQL check', aggregation: 'custom', expression: "SUM(`items`.`amt`) / COUNT(DISTINCT `items`.`label`) + LENGTH('a`b')" }],
+      limit: 1,
+    });
+    expect(sql).toContain('UPPER(`items`.`region`)');
+    expect(sql).toContain('SUM(CAST(`items`.`amt` AS NUMERIC))');
+    expect(sql).toContain('COUNT(DISTINCT `items`.`label`)');
+    expect(sql).toContain("LENGTH('a`b')");
+    noDoubleQuotedRef(sql);
+  });
+});
+
+describe('backtickRefsToAnsi', () => {
+  const { backtickRefsToAnsi } = require('../utils/sqlDialect');
+  test('fields in the portable form; texts and whole BigQuery paths as written', () => {
+    expect(backtickRefsToAnsi("SUM(`orders`.`amount`) + COUNT(`p.ds.t`) + LENGTH('a`b`')"))
+      .toBe("SUM(\"orders\".\"amount\") + COUNT(`p.ds.t`) + LENGTH('a`b`')");
+    expect(backtickRefsToAnsi('SUM("t"."c")')).toBe('SUM("t"."c")');
+  });
 });

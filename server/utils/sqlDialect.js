@@ -370,6 +370,18 @@ function requoteQualifiedRefs(sql, dbType) {
 // `"t"."c"`, and someone writing BigQuery or MySQL by hand writes `t`.`c`.
 // Text only — the SQL that runs keeps what was written. Backticks inside a
 // string literal are left as they are.
+// The field refs of an expression written in backticks (`t`.`c`, as the
+// expression editor writes them on BigQuery and MySQL) in the portable form
+// "t"."c" the compiler, the cache and requoteQualifiedRefs read. A backtick
+// name holding a dot — BigQuery's `project.dataset.table` — is a whole path,
+// not a field, and is left as written.
+function backtickRefsToAnsi(text) {
+  if (!text || !String(text).includes('`')) return text;
+  return String(text).replace(/'(?:[^'\\]|\\.|'')*'|`((?:[^`\\]|\\.|``)*)`/g, (m, ident) => (
+    ident === undefined || ident.includes('.') ? m : `"${ident.replace(/\\`/g, '`').replace(/``/g, '`').replace(/"/g, '""')}"`
+  ));
+}
+
 function backticksToAnsi(text) {
   if (!text || !String(text).includes('`')) return text;
   return String(text).replace(/'(?:[^'\\]|\\.|'')*'|`((?:[^`\\]|\\.|``)*)`/g, (m, ident) => (
@@ -380,6 +392,7 @@ function backticksToAnsi(text) {
 module.exports = {
   requoteQualifiedRefs,
   backticksToAnsi,
+  backtickRefsToAnsi,
   capabilities,
   dialectTypes,
   quoteIdent,

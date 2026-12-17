@@ -19,8 +19,9 @@ const FUNCTIONS = new Set([
 ]);
 
 // Order matters: comments and strings first so their content is never
-// re-tokenized, then ${calc} refs, quoted identifiers, numbers, words.
-const TOKEN_RE = /(--[^\n]*)|('(?:[^']|'')*'?)|("(?:[^"]|"")*"?)|(\$\{[^}]*\}?)|(\b\d+(?:\.\d+)?\b)|([a-zA-Z_][a-zA-Z0-9_]*)|(\s+)|([\s\S])/g;
+// re-tokenized, then ${calc} refs, quoted identifiers ("…", or `…` on
+// BigQuery, MySQL and the like), numbers, words.
+const TOKEN_RE = /(--[^\n]*)|('(?:[^']|'')*'?)|("(?:[^"]|"")*"?|`(?:[^`]|``)*`?)|(\$\{[^}]*\}?)|(\b\d+(?:\.\d+)?\b)|([a-zA-Z_][a-zA-Z0-9_]*)|(\s+)|([\s\S])/g;
 
 export function tokenizeSql(input) {
   const tokens = [];

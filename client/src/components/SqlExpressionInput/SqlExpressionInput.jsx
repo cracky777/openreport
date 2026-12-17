@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import { tokenizeSql } from '../../utils/sqlHighlight';
 import { btnAccentSoft, btnPrimary } from '../formTokens';
 import { readableTables } from '../../utils/readableTables';
+import { fieldRef } from '../../utils/fieldRef';
 
 const _hs0 = { position: 'relative' };
 const _hs1 = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 3, marginBottom: 4 };
@@ -17,6 +18,7 @@ const _hs4 = { fontSize: 9, color: 'var(--text-disabled)', padding: '3px 8px', b
 // conditional functions instead. `caret` places the cursor inside a
 // snippet that has a hole to fill; absent, the cursor lands at its end.
 const fn = (name) => ({ label: name, insert: `${name}(` });
+
 const CASE_WHEN = { label: 'CASE WHEN', insert: 'CASE WHEN  THEN  ELSE  END', caret: 10 };
 const FUNCTION_CHIPS = {
   measure: [fn('SUM'), fn('AVG'), fn('COUNT'), fn('MIN'), fn('MAX'), fn('NULLIF'), fn('COALESCE'), CASE_WHEN, { label: 'DISTINCT', insert: 'DISTINCT ' }, fn('ROUND')],
@@ -177,9 +179,12 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
   }, [expanded, showSuggestions, onSubmit]);
 
   // Build all available fields. Three "kinds":
-  //   - dim/meas: insert the raw "table"."column" — the portable form, on
-  //     every engine: the server puts it in the engine's own quotes (BigQuery
-  //     backticks…) when the query runs (sqlDialect.requoteQualifiedRefs)
+  //   - dim/meas: insert table.column in the engine's own quotes — backticks
+  //     on BigQuery, MySQL, Databricks and ClickHouse, where "x" is a text,
+  //     double quotes elsewhere. The server reads both (it normalises
+  //     backticks before compiling, sqlDialect.backticksToAnsi, so a cached
+  //     DuckDB copy reads them too) and writes the engine's quotes when the
+  //     query runs (sqlDialect.requoteQualifiedRefs).
   //   - calc: insert `${name}` so the server's inliner expands it to the
   //     referenced measure's expression at query time
   //
@@ -202,10 +207,9 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
           continue;
         }
         if (!d.table || !d.column || !usable(d.table)) continue;
-        const table = d.table.includes('.') ? `"${d.table.split('.').join('"."')}"` : `"${d.table}"`;
         fields.push({
           label: d.label || d.column,
-          insert: `${table}."${d.column}"`,
+          insert: fieldRef(d.table, d.column, model.db_type),
           source: `${d.table}.${d.column}`,
           type: 'dim',
         });
@@ -219,10 +223,9 @@ export default function SqlExpressionInput({ value, onChange, onSubmit, model, s
             type: 'calc',
           });
         } else if (m.column && m.column !== '*') {
-          const table = m.table.includes('.') ? `"${m.table.split('.').join('"."')}"` : `"${m.table}"`;
           fields.push({
             label: m.label || m.column,
-            insert: `${table}."${m.column}"`,
+            insert: fieldRef(m.table, m.column, model.db_type),
             source: `${m.table}.${m.column}`,
             type: 'meas',
           });
