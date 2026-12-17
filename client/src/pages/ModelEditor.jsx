@@ -462,6 +462,9 @@ export default function ModelEditor() {
   const linkable = buildableSources(readableSources, model?.workspace_id)
     .filter((d) => d.id !== model?.datasource_id && !linked.some((l) => l.id === d.id));
   const linkableFiles = linkable.filter((d) => sourceFiles(d).length > 0);
+  // The database connections a model may combine too, from the schema's Add a source.
+  const linkableConnections = linkable.filter((d) => sourceFiles(d).length === 0)
+    .map((d) => ({ id: d.id, name: d.name, typeLabel: DB_TYPE_LABELS[d.db_type] || d.db_type }));
   // The copies panel reads again when the saved tables change: a save makes the copies.
   const savedTablesKey = (model?.selected_tables || []).join('|');
   const linkedTables = useMemo(() => Object.fromEntries(
@@ -493,6 +496,14 @@ export default function ModelEditor() {
   };
   // A file source already imported, added from the schema's Add a file.
   const linkExisting = async (ds) => onSchema((await linkSource(ds.id, tablesOfSource(ds))) || []);
+  // A database connection: it may hold hundreds of tables, so none is ticked
+  // for the author — the Tables step opens on them, to pick the ones to join.
+  const linkConnection = async (c) => {
+    const done = await linkSource(c.id);
+    if (!done) return;
+    setStep(0);
+    toast(`Pick the tables of ${c.name} to add, then go on to the schema`, 'success');
+  };
   // Added from the schema: the new tables arrive on it flagged and joined by
   // column names, as on a model made from files.
   const onSchema = async (ticked) => {
@@ -1242,7 +1253,10 @@ export default function ModelEditor() {
           onDetectWithAi={aiStatus?.enabled && selectedTables.length > 1 ? detectWithAi : null} detectingWithAi={detectingWithAi}
           onArrange={() => setTablePositions((prev) => layoutPositions(prev, selectedTables, joins, (t) => (tableColumns[t] || []).length, { all: true, heightOf: cardHeightRef.current }))}
           onCardHeights={onCardHeights}
-          addFile={canLinkSources ? { sources: linkableFiles, onImport: () => addFileRef.current?.click(), onPick: linkExisting } : null}
+          addFile={canLinkSources ? {
+            sources: linkableFiles, onImport: () => addFileRef.current?.click(), onPick: linkExisting,
+            connections: linkableConnections, onPickConnection: linkConnection,
+          } : null}
         />
       )}
 

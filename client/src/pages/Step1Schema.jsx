@@ -80,7 +80,9 @@ export default function Step1Schema({
         )}
         {addFile && (
           <AddFileMenu buttonStyle={addFileBtn} sources={addFile.sources}
-            onImport={addFile.onImport} onPick={addFile.onPick} />
+            onImport={addFile.onImport} onPick={addFile.onPick}
+            connections={addFile.connections} onPickConnection={addFile.onPickConnection}
+            label={addFile.connections?.length ? 'Add a source' : 'Add a file'} />
         )}
       </div>
       <SchemaCanvas

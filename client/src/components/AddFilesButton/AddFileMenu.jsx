@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { TbFilePlus, TbUpload, TbChevronDown } from 'react-icons/tb';
+import { TbFilePlus, TbUpload, TbChevronDown, TbDatabase } from 'react-icons/tb';
 import { sourceFiles } from '../../utils/sourceFiles';
 import { typeOf } from '../../utils/importFiles';
 
@@ -30,7 +30,9 @@ const hover = (e, on) => { e.currentTarget.style.background = on ? 'var(--bg-hov
 // "Add a file": a new file to import, or a file source already imported.
 // `sources`: the file sources that may be added (null while loading);
 // `onOpen()` lets the caller fetch them when the menu opens.
-export default function AddFileMenu({ sources, onOpen, onImport, onPick, buttonStyle, fullWidth, disabled, label = 'Add a file' }) {
+// `connections` (a model combining sources): the database connections that
+// may be added too, each { id, name, typeLabel }, picked with onPickConnection.
+export default function AddFileMenu({ sources, onOpen, onImport, onPick, buttonStyle, fullWidth, disabled, label = 'Add a file', connections = null, onPickConnection = null }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const ref = useRef(null);
@@ -48,7 +50,9 @@ export default function AddFileMenu({ sources, onOpen, onImport, onPick, buttonS
     if (!open) { setQuery(''); onOpen?.(); }
     setOpen(!open);
   };
-  const shown = (sources || []).filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = (s) => s.name.toLowerCase().includes(query.trim().toLowerCase());
+  const shown = (sources || []).filter(matches);
+  const dbs = connections ? connections.filter(matches) : null;
 
   return (
     <div ref={ref} style={fullWidth ? { ...wrap, display: 'flex', width: '100%' } : wrap}>
@@ -66,7 +70,7 @@ export default function AddFileMenu({ sources, onOpen, onImport, onPick, buttonS
             </span>
           </button>
           <div style={heading}>Or a file already imported</div>
-          {sources && sources.length > 6 && (
+          {(sources || []).length + (connections || []).length > 6 && (
             <input style={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search sources…" aria-label="Search file sources" autoFocus />
           )}
           <div style={list}>
@@ -88,6 +92,23 @@ export default function AddFileMenu({ sources, onOpen, onImport, onPick, buttonS
               );
             })}
           </div>
+          {dbs && connections.length > 0 && (
+            <>
+              <div style={heading}>Or another connection</div>
+              <div style={list}>
+                {dbs.map((c) => (
+                  <button key={c.id} type="button" role="menuitem" style={item} onMouseEnter={(e) => hover(e, true)} onMouseLeave={(e) => hover(e, false)}
+                    onClick={() => { setOpen(false); onPickConnection(c); }}>
+                    <span style={{ ...itemIcon, color: 'var(--accent-cyan)', background: 'var(--accent-cyan-soft)' }}><TbDatabase size={16} /></span>
+                    <span style={itemText}>
+                      <span style={itemName} title={c.name}>{c.name}</span>
+                      <span style={itemMeta}>{c.typeLabel} · read through a copy, refreshed on a schedule</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
