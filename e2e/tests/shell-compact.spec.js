@@ -246,6 +246,10 @@ const activeSheetTab = (page) => page.evaluate(() => {
 test('on a phone a field can be dragged into a zone with one finger', async ({ page, context }) => {
   const { reportId } = ids();
   const cdp = await context.newCDPSession(page);
+  // The seeded report opens with no data fetched yet: the editor refreshes it
+  // once and saves it, and the "Report saved" toast sat on the field row the
+  // finger presses — only when this test ran first. Not what it is about.
+  await page.addInitScript((id) => { window.sessionStorage.setItem(`openreport.autoRefreshed.${id}`, '1'); }, reportId);
   await page.setViewportSize(PHONE);
   await page.goto(`/edit/${reportId}`);
 

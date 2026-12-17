@@ -76,7 +76,7 @@ test('the new-model form combines files, and the journey draws both relations', 
   const dialog = page.getByRole('dialog');
   await dialog.getByPlaceholder('e.g. Sales Analysis').fill('form-multi');
   await dialog.locator('select').first().selectOption({ label: 'form-orders (duckdb)' });
-  await dialog.getByRole('combobox', { name: 'Also use a data source' }).selectOption({ label: 'form-customers' });
+  await dialog.getByRole('combobox', { name: 'Also use a data source' }).selectOption({ label: 'form-customers (file)' });
   await dialog.getByRole('button', { name: 'Create & Configure' }).click();
 
   await expect(page.getByRole('button', { name: 'Remove form-customers from the model' })).toBeVisible();
@@ -100,9 +100,10 @@ test('+ New Connection opens on File, which imports a file instead of connecting
   const types = page.getByRole('radiogroup', { name: 'Database type' });
   await expect(types.getByRole('radio').first()).toHaveAccessibleName(/File$/);
   await expect(types.getByRole('radio', { name: /File$/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByText('Host', { exact: true })).toHaveCount(0);
+  // A required field: its label reads "Host*".
+  await expect(page.getByText(/^Host\*?$/)).toHaveCount(0);
   await types.getByRole('radio', { name: /^PostgreSQL/ }).click();
-  await expect(page.getByText('Host', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Host\*?$/)).toBeVisible();
   await types.getByRole('radio', { name: /File$/ }).click();
 
   await page.getByLabel('File to import').setInputFiles(csv(`connector-file-${Date.now()}.csv`));
