@@ -50,9 +50,25 @@ ${csp}<meta charset="utf-8">
   var callbacks = {
     onCrossFilter: function (dim, value) { post({ type: 'crossFilter', dim: dim, value: value }); }
   };
+  // Whether the visual put anything on screen: a render that ran without an
+  // error yet left the box empty (no rows it expected, a filter that kept
+  // none) otherwise showed a blank box with nothing to go on. Said once the
+  // visual had a moment to draw, and again when its content comes or goes.
+  var drawnTimer = null;
+  var lastEmpty = null;
+  var isEmpty = function () { return !root.childElementCount && !String(root.textContent || '').trim(); };
+  var sayDrawn = function () {
+    var empty = isEmpty();
+    if (empty === lastEmpty) return;
+    lastEmpty = empty;
+    post({ type: 'drawn', empty: empty });
+  };
+  var checkDrawn = function () { clearTimeout(drawnTimer); drawnTimer = setTimeout(sayDrawn, 400); };
+  if (typeof MutationObserver === 'function') new MutationObserver(checkDrawn).observe(root, { childList: true, subtree: true, characterData: true });
   var render = function (m) {
     visual.render(root, { data: m.data, config: m.config, width: m.width, height: m.height, callbacks: callbacks });
     post({ type: 'ready' });
+    checkDrawn();
   };
 
   window.OpenReportRegisterVisual = function (impl) {
@@ -87,6 +103,7 @@ ${csp}<meta charset="utf-8">
         // silently stopped after the first data update.
         if (visual && typeof visual.update === 'function') {
           visual.update({ data: m.data, config: m.config, width: m.width, height: m.height, callbacks: callbacks });
+          checkDrawn();
         }
       } else if (m.type === 'click') {
         // A click the host caught on its shield, replayed on whatever the

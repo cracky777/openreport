@@ -44,15 +44,18 @@ describe('buildSrcDoc', () => {
 // could be handled in between.
 import vm from 'node:vm';
 
-function runSandbox(bundle) {
+function runSandbox(bundle, root = {}) {
   const sent = [];
   const handlers = { message: [], error: [] };
   const win = {
     addEventListener: (type, fn) => (handlers[type] || (handlers[type] = [])).push(fn),
     parent: { postMessage: (msg) => sent.push({ ...msg }) },
+    // Timers fire at once: what the sandbox says after a pause, said now.
+    setTimeout: (fn) => { fn(); return 0; },
+    clearTimeout: () => {},
   };
   win.window = win;
-  win.document = { getElementById: () => ({}), elementFromPoint: () => null };
+  win.document = { getElementById: () => root, elementFromPoint: () => null };
   const ctx = vm.createContext(win);
   const scripts = [...buildSrcDoc(bundle).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   const run = (code) => {
@@ -74,7 +77,17 @@ describe('the sandbox and its host', () => {
     sb.load();
     expect(sb.sent.map((m) => m.type)).toEqual(['registered', 'loaded']);
     sb.host({ type: 'init', data: {} });
-    expect(sb.sent.at(-1).type).toBe('ready');
+    expect(sb.sent.map((m) => m.type)).toContain('ready');
+  });
+
+  it('a render that drew nothing says so, and says it again once something shows', () => {
+    const root = { childElementCount: 0, textContent: '' };
+    const sb = runSandbox('OpenReportRegisterVisual({ render() {}, update(ctx) { root.textContent = String(ctx.data.n); } }); var root = document.getElementById("root");', root);
+    sb.load();
+    sb.host({ type: 'init', data: {} });
+    expect(sb.sent.filter((m) => m.type === 'drawn')).toEqual([{ source: 'or-cv', type: 'drawn', empty: true }]);
+    sb.host({ type: 'update', data: { n: 3 } });
+    expect(sb.sent.at(-1)).toEqual({ source: 'or-cv', type: 'drawn', empty: false });
   });
 
   it('an init before the visual registers renders once it does', () => {
@@ -85,7 +98,7 @@ describe('the sandbox and its host', () => {
     sb.host({ type: 'update', data: { n: 2 } });
     vm.runInContext('later()', sb.ctx);
     expect(sb.ctx.drew).toBe(2);
-    expect(sb.sent.at(-1).type).toBe('ready');
+    expect(sb.sent.map((m) => m.type)).toContain('ready');
   });
 
   it('a visual whose code fails reports that failure, not a missing registration', () => {

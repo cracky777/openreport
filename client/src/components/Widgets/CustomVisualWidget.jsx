@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useMemo, memo } from 'react';
 import { buildSrcDoc } from '../../utils/customVisualSandbox';
+import WidgetEmptyState from './WidgetEmptyState';
 
 const _hs0 = { width: '100%', height: '100%', border: 'none', background: 'transparent' };
 const READY_TIMEOUT_MS = 5000;
@@ -30,6 +31,8 @@ export default memo(function CustomVisualWidget({ data: rawData, config, chartWi
   // `watchNavigation` + `ownLoadPending`: see handleFrameLoad.
   const stateRef = useRef({ initSent: false, watchNavigation: !!inlineBundle, ownLoadPending: !!inlineBundle });
   const [error, setError] = useState(null);
+  // The sandbox says whether the visual drew anything (customVisualSandbox.js).
+  const [drewNothing, setDrewNothing] = useState(false);
 
   const bundleUrl = config?.bundleUrl;
   const visualId = config?.visualId;
@@ -44,6 +47,7 @@ export default memo(function CustomVisualWidget({ data: rawData, config, chartWi
     let cancelled = false;
     let aiWritten = false;
     setError(null);
+    setDrewNothing(false);
     stateRef.current = { initSent: false };
 
     fetch(bundleUrl, { credentials: 'include' })
@@ -112,6 +116,8 @@ export default memo(function CustomVisualWidget({ data: rawData, config, chartWi
         }, READY_TIMEOUT_MS);
       } else if (m.type === 'ready') {
         clearTimeout(stateRef.current.readyTimer);
+      } else if (m.type === 'drawn') {
+        setDrewNothing(!!m.empty);
       } else if (m.type === 'crossFilter' && onDataClick) {
         onDataClick(m.dim, m.value);
       } else if (m.type === 'error') {
@@ -157,8 +163,24 @@ export default memo(function CustomVisualWidget({ data: rawData, config, chartWi
     }, '*');
   };
 
+  // A blank box said in words, over the frame — which stays, so the next
+  // rows still reach the visual: no rows came back, or rows came back and
+  // the visual drew nothing from them.
+  const rows = Array.isArray(rawData?.rows) ? rawData.rows : null;
+  const fetchedEmpty = rawData?._rowCount === 0 || (rows && rows.length === 0 && rawData?._rowCount !== undefined);
+  let notice = null;
+  if (fetchedEmpty) notice = <WidgetEmptyState data={{ _rowCount: 0 }} config={config} />;
+  else if (drewNothing && rows?.length) {
+    notice = (
+      <div style={emptyStyle}>
+        {`The visual ran on ${rows.length.toLocaleString()} row${rows.length > 1 ? 's' : ''} but drew nothing. Its code may expect other fields, or filter every row out.`}
+      </div>
+    );
+  }
+
   return (
     <div style={WRAP_STYLE}>
+      {notice && <div style={NOTICE_STYLE}>{notice}</div>}
       <iframe
         ref={iframeRef}
         sandbox="allow-scripts"
@@ -172,6 +194,7 @@ export default memo(function CustomVisualWidget({ data: rawData, config, chartWi
   );
 });
 
+const NOTICE_STYLE = { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 };
 const emptyStyle = {
   height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
   color: 'var(--text-disabled)', fontSize: 12, textAlign: 'center', padding: 16,
