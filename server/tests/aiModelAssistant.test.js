@@ -254,18 +254,19 @@ describe('hand_to_report', () => {
     expect(res.body.proposals).toEqual([{ kind: 'action', action: 'open_report_assistant', summary: 'The report assistant adds the margin.', request: 'Add a margin measure: amount minus cost' }]);
   });
 
-  test('without a report beside, the tool is not offered and the prompt points to the report editor', async () => {
+  test('without a report beside, the tool is not offered and the prompt points to the report editor\'s assistant', async () => {
     // A tool not offered is refused as a mistake; the model then answers in words.
     providers.chat
       .mockResolvedValueOnce(call('hand_to_report', { summary: 's', request: 'r' }))
-      .mockResolvedValueOnce(say('Add it by hand in the report editor.'));
+      .mockResolvedValueOnce(say('Ask the assistant in the report editor.'));
     const res = await send({});
     expect(res.status).toBe(200);
     const { system, tools } = providers.chat.mock.calls[0][0];
     expect(tools.map((t) => t.name)).not.toContain('hand_to_report');
-    expect(system).toContain('by hand in the report editor');
+    expect(system).toContain('made by the assistant beside a report');
+    expect(system).not.toContain('by hand in the report editor');
     expect(res.body.proposals).toEqual([]);
-    expect(res.body.reply).toBe('Add it by hand in the report editor.');
+    expect(res.body.reply).toBe('Ask the assistant in the report editor.');
   });
 });
 
