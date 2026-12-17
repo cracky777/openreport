@@ -20,7 +20,7 @@ import { headerShellStyle, headerTitleStyle, BackButton, PrimaryButton } from '.
 import { adminLinks as cloudAdminLinks } from '../cloud';
 
 const _hs0 = { padding: 60, textAlign: 'center', color: 'var(--state-danger)' };
-const _hs1 = { minHeight: '100vh', backgroundColor: 'var(--bg-app)' };
+const _hs1 = { minHeight: 'var(--app-h)', backgroundColor: 'var(--bg-app)' };
 const _hs2 = { flex: 1 };
 const _hs3 = { maxWidth: 900, margin: '0 auto', padding: '32px 20px' };
 const _hs4 = { fontSize: 14, fontWeight: 600, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 };
@@ -356,7 +356,7 @@ export default function Admin() {
           <div style={_hs11}>Loading...</div>
         ) : (
           <Paged items={users} pageSize={20}>{(pageUsers) => (
-          <table className="scroll-x" style={_hs12}>
+          <table className="stack-table" style={_hs12}>
             <thead>
               <tr style={_hs13}>
                 <th style={thStyle}>User</th>
@@ -371,16 +371,16 @@ export default function Admin() {
                 const roleDef = ROLES.find((r) => r.value === u.role) || ROLES[2];
                 return (
                   <tr key={u.id} style={_hs14}>
-                    <td style={tdStyle}>{u.display_name || u.email.split('@')[0]}</td>
-                    <td style={tdStyle}>{u.email}</td>
-                    <td style={tdStyle}>
+                    <td data-label="User" style={tdStyle}>{u.display_name || u.email.split('@')[0]}</td>
+                    <td data-label="Email" style={tdStyle}>{u.email}</td>
+                    <td data-label="Role" style={tdStyle}>
                       <select value={u.role} onChange={(e) => updateRole(u.id, e.target.value)}
                         style={{ ...inputStyle, padding: '4px 8px', color: roleDef.color, fontWeight: 600, width: 100 }}>
                         {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                       </select>
                     </td>
-                    <td style={tdStyle}>{new Date(u.created_at).toLocaleDateString()}</td>
-                    <td style={tdStyle}>
+                    <td data-label="Created" style={tdStyle}>{new Date(u.created_at).toLocaleDateString()}</td>
+                    <td data-label="" data-actions="" style={tdStyle}>
                       <div style={_hs15}>
                         <button className="btn-hover btn-hover-accent" onClick={() => { setResetPw(u.id); setNewPw(''); }} title="Reset password" style={iconBtn}>
                           <TbKey size={14} />

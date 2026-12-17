@@ -353,9 +353,9 @@ export default function Help() {
   );
 }
 
-const screenStyle = { display: 'flex', height: '100vh', backgroundColor: 'var(--bg-app)' };
+const screenStyle = { display: 'flex', height: 'var(--app-h)', backgroundColor: 'var(--bg-app)' };
 // The guide scrolls on its own, beside the assistant.
-const pageStyle = { flex: 1, minWidth: 0, height: '100vh', overflowY: 'auto', backgroundColor: 'var(--bg-app)' };
+const pageStyle = { flex: 1, minWidth: 0, height: 'var(--app-h)', overflowY: 'auto', backgroundColor: 'var(--bg-app)' };
 const headerStyle = {
   position: 'sticky', top: 0, zIndex: 5, display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px',
   background: 'var(--bg-panel)', borderBottom: '1px solid var(--border-default)',
@@ -382,7 +382,7 @@ const articleLayout = { display: 'grid', gridTemplateColumns: '250px minmax(0, 1
 const compactBodyStyle = { padding: '20px 16px 48px' };
 const mainStyle = { minWidth: 0 };
 
-const navStyle = { position: 'sticky', top: 84, alignSelf: 'start', display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 110px)', overflowY: 'auto', paddingRight: 6 };
+const navStyle = { position: 'sticky', top: 84, alignSelf: 'start', display: 'flex', flexDirection: 'column', maxHeight: 'calc(var(--app-h) - 110px)', overflowY: 'auto', paddingRight: 6 };
 const navHome = {
   display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'flex-start', padding: '4px 6px', marginBottom: 4, fontSize: 13, fontWeight: 600,
   border: 'none', background: 'transparent', color: 'var(--accent-primary-text)', cursor: 'pointer',

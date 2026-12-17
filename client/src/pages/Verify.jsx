@@ -75,7 +75,7 @@ export default function Verify() {
 }
 
 const shell = {
-  minHeight: '100vh',
+  minHeight: 'var(--app-h)',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
   padding: 20, background: 'var(--bg-app)',
 };

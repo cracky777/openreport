@@ -357,7 +357,7 @@ export default function Alerts() {
   );
 }
 
-const pageStyle = { minHeight: '100vh', backgroundColor: 'var(--bg-app)' };
+const pageStyle = { minHeight: 'var(--app-h)', backgroundColor: 'var(--bg-app)' };
 const headerStyle = {
   display: 'flex', alignItems: 'center', gap: 14, padding: '12px 24px',
   background: 'var(--bg-panel)', borderBottom: '1px solid var(--border-default)',

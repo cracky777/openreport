@@ -1,4 +1,14 @@
-:root { --stage-ms: 420ms; }
+:root {
+  --stage-ms: 420ms;
+  /* The height of the screen the page can use. On a phone 100vh is the screen
+     with the address bar hidden, so whatever sits at the bottom of a 100vh
+     screen (the editor's sheet, the chat's message box) ends up under the
+     browser's toolbar while that bar shows. dvh follows the bar. */
+  --app-h: 100vh;
+}
+@supports (height: 100dvh) {
+  :root { --app-h: 100dvh; }
+}
 
 * {
   margin: 0;
@@ -172,7 +182,7 @@ body {
 
 #root {
   width: 100%;
-  min-height: 100vh;
+  min-height: var(--app-h);
 }
 
 @keyframes pulse {
@@ -344,6 +354,48 @@ body {
     display: block;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* A table whose rows are things to edit (the model's dimensions and
+     measures, the admin's users) reads better as one card per row than as a
+     table scrolling sideways: every field stays on screen with its name
+     beside it. Each cell names its column in `data-label`; the cell marked
+     `data-actions` holds the row's buttons and goes to the right. The
+     !important wins over the cells' inline padding and borders. */
+  .stack-table, .stack-table tbody, .stack-table tr { display: block !important; width: 100% !important; }
+  .stack-table thead { display: none !important; }
+  .stack-table tr {
+    box-sizing: border-box;
+    border: 1px solid var(--border-default); border-radius: 8px;
+    margin-bottom: 10px; padding: 6px 12px;
+  }
+  .stack-table td {
+    display: flex !important; align-items: center; gap: 10px; flex-wrap: wrap;
+    border: none !important; padding: 5px 0 !important; min-width: 0;
+    white-space: normal !important; word-break: break-word;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    flex: 0 0 88px; font-size: 12px; font-weight: 600; color: var(--text-muted);
+  }
+  .stack-table td > input, .stack-table td > select, .stack-table td > div { flex: 1 1 0; min-width: 0; }
+  .stack-table td[data-actions] { justify-content: flex-end; }
+  .stack-table td[data-actions]::before { display: none; }
+
+  /* A field is pressed and held to be dragged: at 25px the finger covered the
+     row above or below as often as the one it meant. */
+  [data-drag-field] { min-height: 36px; box-sizing: border-box; }
+  /* The pages' header buttons (New, Import, Refresh, Back): 30px is a
+     desktop size; 40 is what a thumb lands on without aiming. */
+  .hdr-btn { min-height: 40px; min-width: 40px; }
+
+  /* iOS Safari zooms the whole page onto any field written smaller than 16px
+     the moment it takes focus, and leaves it zoomed. 16px everywhere on a
+     phone keeps the page where it is. Checkboxes and radios have no text. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }
 

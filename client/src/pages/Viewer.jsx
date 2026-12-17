@@ -738,6 +738,10 @@ export default function Viewer({ reportId = null, embedded = false, version = 0,
     setRefreshCounter((n) => n + 1);
   }, [refreshing]);
 
+  // A finger needs more than the 26px the desktop toolbar gives its icons.
+  const toolBtn = narrowViewport ? { ...toolBtnSmall, minWidth: 36, minHeight: 36, justifyContent: 'center' } : toolBtnSmall;
+  const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
+
   // Fullscreen toggle
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -769,7 +773,7 @@ export default function Viewer({ reportId = null, embedded = false, version = 0,
     <div style={{
       // Print mode strips the surrounding viewport so Puppeteer's
       // page.pdf captures the canvas only. Otherwise: standard fullscreen.
-      height: printMode ? 'auto' : '100vh',
+      height: printMode ? 'auto' : 'var(--app-h)',
       display: 'flex',
       flexDirection: 'column',
       backgroundColor: printMode ? 'transparent' : 'var(--bg-app)',
@@ -782,7 +786,7 @@ export default function Viewer({ reportId = null, embedded = false, version = 0,
         <img src="/favicon.png" alt="Open Report" style={_hs3} />
         <span style={_hs4}>{report.title}</span>
         <div style={_hs5}>
-          <button onClick={handleRefresh} disabled={refreshing} style={{ ...toolBtnSmall, opacity: refreshing ? 0.5 : 1, cursor: refreshing ? 'not-allowed' : 'pointer' }} title="Refresh all widgets">
+          <button onClick={handleRefresh} disabled={refreshing} style={{ ...toolBtn, opacity: refreshing ? 0.5 : 1, cursor: refreshing ? 'not-allowed' : 'pointer' }} title="Refresh all widgets">
             <TbRefresh size={14} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : undefined }} />
           </button>
           <BookmarkMenu
@@ -793,7 +797,7 @@ export default function Viewer({ reportId = null, embedded = false, version = 0,
               slicerSelections,
             })}
             onApply={applyBookmark}
-            buttonStyle={toolBtnSmall}
+            buttonStyle={toolBtn}
           />
           <ExportMenu
             report={report}
@@ -802,13 +806,16 @@ export default function Viewer({ reportId = null, embedded = false, version = 0,
             pages={pages}
             currentPageIdx={currentPageIdx}
             onSwitchPage={pageSwitchHandler}
-            buttonStyle={toolBtnSmall}
+            buttonStyle={toolBtn}
           />
-          <button onClick={toggleFullscreen} style={toolBtnSmall} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
+          {/* iPhone Safari has no fullscreen for a page: the button threw there. */}
+          {canFullscreen && (
+          <button onClick={toggleFullscreen} style={toolBtn} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
             {isFullscreen ? <TbMinimize size={14} /> : <TbMaximize size={14} />}
           </button>
+          )}
           {report.can_edit && (
-            <Link to={`/edit/${report.id}`} style={toolBtnSmall} title="Edit this report" aria-label="Edit this report">
+            <Link to={`/edit/${report.id}`} style={toolBtn} title="Edit this report" aria-label="Edit this report">
               <TbPencil size={14} />
             </Link>
           )}

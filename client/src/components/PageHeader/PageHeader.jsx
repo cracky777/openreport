@@ -37,6 +37,7 @@ export function BackButton({ to = '/', onClick, label = 'Back' }) {
   return (
     <div style={backGroupStyle}>
       <button
+        className="hdr-btn"
         onClick={handle}
         title={label}
         aria-label={label}
@@ -69,6 +70,7 @@ const primaryBtnBase = {
 export function PrimaryButton({ children, onClick, disabled, style, title }) {
   return (
     <button
+      className="hdr-btn"
       onClick={onClick}
       disabled={disabled}
       title={title}
@@ -104,6 +106,7 @@ export function SecondaryButton({ children, onClick, disabled, style, title, dan
     : secondaryBtnBase;
   return (
     <button
+      className="hdr-btn"
       onClick={onClick}
       disabled={disabled}
       title={title}

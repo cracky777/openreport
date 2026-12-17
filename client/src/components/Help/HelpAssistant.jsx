@@ -169,7 +169,7 @@ export function useHelpStatus() {
 }
 
 const shellStyle = {
-  position: 'relative', flexShrink: 0, height: '100vh', display: 'flex', flexDirection: 'column',
+  position: 'relative', flexShrink: 0, height: 'var(--app-h)', display: 'flex', flexDirection: 'column',
   background: 'var(--bg-panel)', borderLeft: '1px solid var(--border-default)',
   boxShadow: '-12px 0 32px -18px rgba(15, 23, 42, 0.25)',
 };

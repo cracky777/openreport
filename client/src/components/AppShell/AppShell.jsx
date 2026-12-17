@@ -544,8 +544,8 @@ function Stage({ step }) {
   return Component ? <Component /> : null;
 }
 
-const screenStyle = { height: '100vh', display: 'flex', backgroundColor: 'var(--bg-app)' };
-const shellStyle = { flex: 1, minWidth: 0, height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
+const screenStyle = { height: 'var(--app-h)', display: 'flex', backgroundColor: 'var(--bg-app)' };
+const shellStyle = { flex: 1, minWidth: 0, height: 'var(--app-h)', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
 const headerStyle = {
   display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16,
   padding: '10px 20px', backgroundColor: 'var(--bg-panel)',
