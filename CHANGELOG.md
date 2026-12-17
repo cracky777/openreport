@@ -4,6 +4,27 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.8.2 — 2026-12-17
+
+- **Detect relationships also joins columns of the same name**, after the
+  keys, even when the name does not read as a key (store, region). Guards
+  keep wrong joins out: no figure, label, status, flag or time name; no
+  decimal, date or boolean column; no name repeated in every table; never
+  pointing at a table holding figures. A pair with no clear side is listed
+  as skipped. The AI button is now named Detect relationships with AI.
+- **Add a source.** On the Schema & Joins step, the Add a file menu also
+  lists the workspace's database connections when the model can combine
+  them; picking one links it and opens the Tables step.
+- **Arrange tables** lays out an expanded card at its real height, so cards
+  no longer overlap.
+- **Expression editor on BigQuery** (also MySQL, Databricks, ClickHouse):
+  fields are inserted in backticks, the engine's own quotes. Expressions
+  written with double quotes keep working.
+- **A blank custom visual says why**: no rows, or rows its code drew nothing
+  from.
+- **The conversation history menu** shows whole in the report editor's
+  narrow assistant panel.
+
 ## 0.8.1 — 2026-12-17
 
 - **The report assistant groups and bands values.** It can define a dimension
