@@ -111,22 +111,28 @@ function incrementalCutoff(months, now = new Date()) {
 
 // Free-SQL = a custom aggregation or a raw expression (the two shapes that
 // carry arbitrary SQL). Same predicate the /query gate uses (routes/models.js).
+const { trustedExtras } = require('./ai/closedFields');
 function isFreeSqlExtra(x) {
   return !!x && (x.aggregation === 'custom' || typeof x.expression === 'string');
 }
 
 // Drop free-SQL extras unless the report's author is the model owner or an
 // admin. Returns a new extras object; the input is not mutated. Trusted
-// authors (owner / admin) get their extras verbatim.
-function stripUntrustedFreeSql(extras, { authorId, modelOwnerId, authorRole }) {
+// authors (owner / admin) get their extras verbatim. Given the model, a field
+// the assistant defined in a closed form is compiled again from its arguments
+// (utils/ai/closedFields.js) instead of dropped, as the /query gate does.
+function stripUntrustedFreeSql(extras, { authorId, modelOwnerId, authorRole, model = null }) {
   if (authorId === modelOwnerId || authorRole === 'admin') return extras;
   const keepObj = (obj) => Object.fromEntries(
     Object.entries(obj || {}).filter(([, v]) => !isFreeSqlExtra(v))
   );
+  const fields = model
+    ? trustedExtras(model, extras)
+    : { extraMeasures: (extras.extraMeasures || []).filter((m) => !isFreeSqlExtra(m)), extraDimensions: (extras.extraDimensions || []).filter((d) => !isFreeSqlExtra(d)) };
   return {
     ...extras,
-    extraMeasures: (extras.extraMeasures || []).filter((m) => !isFreeSqlExtra(m)),
-    extraDimensions: (extras.extraDimensions || []).filter((d) => !isFreeSqlExtra(d)),
+    extraMeasures: fields.extraMeasures,
+    extraDimensions: fields.extraDimensions,
     measureOverrides: keepObj(extras.measureOverrides),
     dimensionOverrides: keepObj(extras.dimensionOverrides),
   };
@@ -186,6 +192,7 @@ function planRollupsForModel(modelId) {
     // arbitrary SQL into the owner-identity build via their own report.
     const extras = stripUntrustedFreeSql(reportExtras(settings), {
       authorId: r.user_id, modelOwnerId, authorRole: r.author_role,
+      model: { dimensions: modelRowDims, measures: modelMeasureDefs },
     });
     const reportFilters = Array.isArray(settings.reportFilters) ? settings.reportFilters : [];
     // A multi-page report keeps only page 1 in the top-level `widgets`

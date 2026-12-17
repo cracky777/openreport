@@ -408,7 +408,7 @@ const MEASURES_PARAM = {
 // beside a report: saved on the model, never SQL of its own.
 const DIMENSIONS_PARAM = {
   type: 'array', maxItems: 6,
-  description: 'Dimensions the report needs and the schema lacks, made from ONE field of the schema and saved with the model: its values put into groups (countries into regions, products into families, statuses into open / closed: kind groups) or a number cut into bands (order amounts into size bands, ages into age groups, delays into on time / late: kind bands). Define what the request asks for here, in this call. Use them in the visuals by the name the card will give them: _calcdim.<label in lowercase, words joined by _> ("Tranche de montant" → _calcdim.tranche_de_montant). Band labels sort as text: start them with what puts them in order when it matters ("1. Under 100", "2. 100 to 500"…).',
+  description: 'Dimensions the report needs and the schema lacks, made from ONE field of the schema and saved with the model (or the report, for who cannot edit the model): its values put into groups (countries into regions, products into families, statuses into open / closed: kind groups) or a number cut into bands (order amounts into size bands, ages into age groups, delays into on time / late: kind bands). Define what the request asks for here, in this call. Use them in the visuals by the name the card will give them: _calcdim.<label in lowercase, words joined by _> ("Tranche de montant" → _calcdim.tranche_de_montant). Band labels sort as text: start them with what puts them in order when it matters ("1. Under 100", "2. 100 to 500"…).',
   items: {
     type: 'object',
     properties: {

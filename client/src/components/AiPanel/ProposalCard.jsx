@@ -311,7 +311,7 @@ export default function ProposalCard({ proposal, model, widgets, reportId, setti
           <TbCategory size={15} style={iconStyle} />
           <div style={{ minWidth: 0 }}>
             <div style={titleStyle}>{d.label || d.name}</div>
-            <div style={metaStyle}>New dimension, saved with the model{d.description ? ` — ${d.description}` : ''}</div>
+            <div style={metaStyle}>New dimension{d.description ? ` — ${d.description}` : ''}</div>
           </div>
         </div>
       ))}

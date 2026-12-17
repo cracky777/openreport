@@ -257,7 +257,9 @@ describe('measures defined from the conversation', () => {
     const [variance, pct, filtered, running, mean, rows] = r.payload.measures;
     expect(mean).toMatchObject({ name: '_calc.panier_moyen', table: 'orders', column: 'amount', aggregation: 'avg' });
     expect(rows).toMatchObject({ name: '_calc.commandes', table: 'orders', column: 'amount', aggregation: 'count' });
-    expect(variance).toEqual({ name: '_calc.ecart_reel_budget', label: 'Écart réel budget', table: '', column: '', aggregation: 'custom', expression: 'COALESCE((${orders.amount_sum}), 0) - COALESCE((${budget.amount_sum}), 0)', format: { decimals: 0 }, description: 'Actual minus budget' });
+    expect(variance).toEqual({ name: '_calc.ecart_reel_budget', label: 'Écart réel budget', table: '', column: '', aggregation: 'custom', expression: 'COALESCE((${orders.amount_sum}), 0) - COALESCE((${budget.amount_sum}), 0)', format: { decimals: 0 }, description: 'Actual minus budget',
+      // SQL of its own: its arguments go with it, for the server to compile it again on a report.
+      closed: { label: 'Écart réel budget', kind: 'arithmetic', op: 'subtract', left: 'orders.amount_sum', right: 'budget.amount_sum', description: 'Actual minus budget' } });
     expect(pct).toMatchObject({ name: '_calc.ecart', aggregation: 'custom', expression: '100.0 * (${_calc.ecart_reel_budget}) / NULLIF((${budget.amount_sum}), 0)', format: { decimals: 1, suffix: ' %' } });
     expect(filtered).toMatchObject({ name: '_calc.actual_p_l', table: 'orders', column: 'amount', aggregation: 'sum', filterRules: [{ field: 'orders.statement', isMeasure: false, op: 'in', values: ['Income statement'] }], overrideFilters: false });
     expect(running).toMatchObject({ name: '_calc.cash_balance', table: 'orders', column: 'amount', aggregation: 'sum', runningTotal: true });

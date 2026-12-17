@@ -69,13 +69,13 @@ export default function ReportChangesCard({ proposal, widgets, onApply, onOutcom
         {proposal.title ? <div style={pageStyle}><span style={lineStyle}><TbPencil size={12} /> <span>Report renamed {JSON.stringify(proposal.title)}</span></span></div> : null}
         {(proposal.measures || []).length ? (
           <div style={pageStyle}>
-            <span style={pageNameStyle}>Measures saved with the model</span>
+            <span style={pageNameStyle}>New measures</span>
             {proposal.measures.map((m, j) => <span key={j} style={lineStyle}><TbMathFunction size={12} /> <span>{measureLine(m)}</span></span>)}
           </div>
         ) : null}
         {(proposal.dimensions || []).length ? (
           <div style={pageStyle}>
-            <span style={pageNameStyle}>Dimensions saved with the model</span>
+            <span style={pageNameStyle}>New dimensions</span>
             {proposal.dimensions.map((d, j) => <span key={j} style={lineStyle}><TbCategory size={12} /> <span>{d.label || d.name}{d.description ? ` — ${d.description}` : ''}</span></span>)}
           </div>
         ) : null}

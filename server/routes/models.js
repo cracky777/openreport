@@ -39,6 +39,7 @@ const { buildMultiFactBody } = require('../utils/sqlBuilder/multiFact');
 const { buildFromClause } = require('../utils/sqlBuilder/fromClause');
 const { groupedDimMeasure, readsDistinctRows, reachesPerPeriod } = require('../utils/sqlBuilder/dimMeasure');
 const { joinTypeMismatch } = require('../utils/joinTypes');
+const { trustedExtras, isFreeSql, isClosed } = require('../utils/ai/closedFields');
 const { isFileSource, linkedSourcesOf, aliasFor, sourceIdsOf, connectionForModel, querySourceOf, isCombined, prepareCopies, sourcePlan, tablesOf, columnsOf } = require('../utils/modelSources');
 const sourceCopies = require('../utils/sourceCopies');
 const { buildTopNOrderLimit } = require('../utils/sqlBuilder/orderLimit');
@@ -1197,8 +1198,16 @@ const queryHandler = asyncRoute(async (req, res) => {
         persisted = JSON.parse(report.settings || '{}');
       }
     }
-    extraMeasures = Array.isArray(persisted.extraMeasures) ? persisted.extraMeasures : [];
-    extraDimensions = Array.isArray(persisted.extraDimensions) ? persisted.extraDimensions : [];
+    // A field the assistant defined in a closed form (a ratio, values put into
+    // groups) is compiled again from its arguments, its saved SQL ignored:
+    // whoever may add a measure to a report has it shown to every reader.
+    // The editor's preview sends them before Save: those, compiled again too.
+    const unsaved = (list) => (Array.isArray(list) ? list : []).filter((x) => isClosed(x) && isFreeSql(x));
+    const withUnsaved = (saved, sent) => [...(Array.isArray(saved) ? saved : []).filter((x) => !sent.some((y) => y.name === (x && x.name))), ...sent];
+    ({ extraMeasures, extraDimensions } = trustedExtras(model, {
+      extraMeasures: withUnsaved(persisted.extraMeasures, unsaved(extraMeasures)),
+      extraDimensions: withUnsaved(persisted.extraDimensions, unsaved(extraDimensions)),
+    }));
     measureOverrides = (persisted.measureOverrides && typeof persisted.measureOverrides === 'object')
       ? persisted.measureOverrides : {};
     dimensionOverrides = (persisted.dimensionOverrides && typeof persisted.dimensionOverrides === 'object')
@@ -1207,10 +1216,8 @@ const queryHandler = asyncRoute(async (req, res) => {
     // the model — which is owner-controlled — never from a report's saved
     // extras/overrides: a report-scoped custom expression is arbitrary SQL and,
     // for a non-owner (esp. anonymous viewers of a public report), a RLS-bypass
-    // vector. Strip it here; model-defined custom measures still run for everyone.
-    const isFreeSql = (x) => x && (x.aggregation === 'custom' || typeof x.expression === 'string');
-    extraMeasures = extraMeasures.filter((m) => !isFreeSql(m));
-    extraDimensions = extraDimensions.filter((d) => !isFreeSql(d));
+    // vector. Stripped (trustedExtras, above: compiled again when closed); model-defined
+    // custom measures still run for everyone.
     for (const k of Object.keys(measureOverrides)) if (isFreeSql(measureOverrides[k])) delete measureOverrides[k];
     for (const k of Object.keys(dimensionOverrides)) if (isFreeSql(dimensionOverrides[k])) delete dimensionOverrides[k];
   }

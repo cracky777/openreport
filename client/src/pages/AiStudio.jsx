@@ -320,9 +320,9 @@ function Studio({ id }) {
           .map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'redefines')))
         : [];
       const canWrite = model?.access === 'edit' || model?.access === 'manage';
-      // Dimensions (groups, bands): on the model only — the server checked
-      // this user may write it; a report's own SQL would show to no reader.
-      const dimensions = canWrite && Array.isArray(proposal.dimensions)
+      // Dimensions (groups, bands): the same; on the report the server compiles
+      // them again from their `closed` arguments, for every reader.
+      const dimensions = Array.isArray(proposal.dimensions)
         ? proposal.dimensions.filter((d) => !effectiveModel.dimensions.some((x) => x.name === d.name))
         : [];
       const others = (list, by = measures) => (list || []).filter((m) => !by.some((x) => x.name === m.name));
@@ -340,7 +340,15 @@ function Studio({ id }) {
         setModel({ ...model, ...(saved || {}), access: model.access, measures: [...others(model.measures), ...measures], dimensions: [...others(model.dimensions, dimensions), ...dimensions] });
         return { settings, measures, dimensions };
       }
-      return { settings: { ...settings, extraMeasures: [...others(settings?.extraMeasures), ...measures] }, measures, dimensions };
+      return {
+        settings: {
+          ...settings,
+          ...(measures.length ? { extraMeasures: [...others(settings?.extraMeasures), ...measures] } : {}),
+          ...(dimensions.length ? { extraDimensions: [...others(settings?.extraDimensions, dimensions), ...dimensions] } : {}),
+        },
+        measures,
+        dimensions,
+      };
     };
     try {
       if (proposal.kind === 'report') {

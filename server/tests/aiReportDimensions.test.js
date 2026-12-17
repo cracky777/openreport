@@ -28,7 +28,10 @@ describe('validateDimensions', () => {
     expect(r.errors).toEqual([]);
     const [zone, size] = r.dimensions;
     // The aside in parentheses goes, as for every name the assistant gives.
-    expect(zone).toEqual({
+    // Its arguments go with it: on a report, the server compiles it again (closedFields.js).
+    expect(zone.closed).toEqual(REGIONS);
+    const { closed: _c, ...compiled } = zone;
+    expect(compiled).toEqual({
       name: '_calcdim.zone', label: 'Zone', type: 'string', table: 'customers', column: '', description: 'Countries by zone',
       expression: `CASE WHEN "customers"."country" IS NULL THEN NULL WHEN "customers"."country" IN ('France', 'Côte d''Ivoire') THEN 'Europe' WHEN "customers"."country" IN ('USA') THEN 'Americas' ELSE 'Rest of the world' END`,
     });
@@ -63,10 +66,10 @@ describe('validateDimensions', () => {
     expect(validateDimensions([{ label: 'G', kind: 'groups', from: 'customers.country', groups: [] }], ctx).errors[0]).toMatch(/groups — one group at least/);
   });
 
-  test('who cannot edit the model gets none, and the reason to say', () => {
+  test('who cannot edit the model gets one too: the card saves it on the report', () => {
     const r = validateDimensions([REGIONS], { effective, canEditModel: false });
-    expect(r.dimensions).toEqual([]);
-    expect(r.errors[0]).toMatch(/owner or an admin/);
+    expect(r.errors).toEqual([]);
+    expect(r.dimensions[0].name).toBe('_calcdim.zone');
   });
 
   test('the SQL runs: groups, bands, NULL kept empty, a quote in a value', async () => {

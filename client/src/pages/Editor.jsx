@@ -1478,11 +1478,11 @@ export default function Editor({ reportId } = {}) {
         .filter((m) => m.redefines || !(effectiveModel?.measures || []).some((x) => x.name === m.name))
         .map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'redefines')))
       : [];
-    // Dimensions the card defines (groups, bands): on the model only — the
-    // server checked this user may write it; a report's own SQL would show to
-    // no reader.
+    // Dimensions the card defines (groups, bands): the same, on the model or
+    // this report — there the server compiles them again from their `closed`
+    // arguments, for every reader.
     const canWrite = model?.access === 'edit' || model?.access === 'manage';
-    const dims = canWrite && Array.isArray(proposal.dimensions)
+    const dims = Array.isArray(proposal.dimensions)
       ? proposal.dimensions.filter((d) => !(effectiveModel?.dimensions || []).some((x) => x.name === d.name))
       : [];
     if (defined.length || dims.length) {
@@ -1497,7 +1497,11 @@ export default function Editor({ reportId } = {}) {
           const after = (await api.get(`/models/${model.id}`)).data.model;
           setModel(after);
         } else {
-          setSettings((s) => ({ ...s, extraMeasures: [...replaced(s?.extraMeasures, defined), ...defined] }));
+          setSettings((s) => ({
+            ...s,
+            ...(defined.length ? { extraMeasures: [...replaced(s?.extraMeasures, defined), ...defined] } : {}),
+            ...(dims.length ? { extraDimensions: [...replaced(s?.extraDimensions, dims), ...dims] } : {}),
+          }));
         }
       } catch (err) {
         toast(err.response?.data?.error || 'Could not save the fields this card defines');

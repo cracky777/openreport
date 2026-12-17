@@ -6,9 +6,10 @@
 // editor's + Dimension writes — compiled here from field names the server
 // resolves: the provider never sees a table or a column.
 //
-// Saved on the MODEL only: a report's own SQL expression is stripped for
-// whoever cannot write the model (routes/models.js), so on a report it would
-// show to its author and to no reader. Who cannot edit the model is told who can.
+// Saved on the model when the user may write it, else on the report: there
+// its SQL is never trusted, the server compiles it again from the arguments it
+// carries (`closed`, closedFields.js) — as whoever may add a + Dimension to a
+// report by hand may have the assistant add one.
 //
 // A calculated dimension bounced between the model assistant ("a column made
 // for one report") and the report assistant ("the model's"): neither made it.
@@ -51,15 +52,12 @@ function columnOf(name, effective, { measures }) {
 
 /**
  * @param {object[]} raw   the tool's `dimensions`
- * @param {object} ctx     the proposal context: effective model, canEditModel
+ * @param {object} ctx     the proposal context: its effective model
  * @returns {{ dimensions: object[], errors: string[] }} the dimensions compiled, in order
  */
 function validateDimensions(raw, ctx) {
   const list = Array.isArray(raw) ? raw.slice(0, MAX_DIMENSIONS) : [];
   if (!list.length) return { dimensions: [], errors: [] };
-  if (!ctx.canEditModel) {
-    return { dimensions: [], errors: ['dimensions: this user cannot change the data model, where a calculated dimension is saved — define none; say in one sentence that the model\'s owner or an admin can add it (model editor, + Dimension)'] };
-  }
   const errors = [];
   const dimensions = [];
   const taken = new Set([...(ctx.effective.dimensions || []), ...(ctx.effective.measures || [])].map((f) => f.name));
@@ -122,6 +120,8 @@ function validateDimensions(raw, ctx) {
       // An empty value stays empty: compared, NULL fell into the last band.
       expression: `CASE WHEN ${ref} IS NULL THEN NULL ${cases.join(' ')} END`,
       ...(description ? { description } : {}),
+      // What it was made from: on a report, the server compiles it again (closedFields.js).
+      closed: JSON.parse(JSON.stringify(a)),
     });
   });
   return { dimensions, errors };
