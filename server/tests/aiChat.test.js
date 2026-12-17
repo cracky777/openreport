@@ -160,21 +160,16 @@ describe('POST /api/ai/reports/:id/chat', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM cache_schedules').get().n).toBe(before);
   });
 
-  // Data the model lacks, on a model that reads a database: no file can join
-  // it. The provider hears which database, in words a business user gets, and
-  // the two ways out — not "a database" alone (Jonathan did not understand it).
-  test('a file cannot join a model on a database: the source is named, with the two ways out', async () => {
+  // Data the model lacks, on a model that reads a database: since a model can
+  // combine a database with files, the file joins it too — the card is handed
+  // over, and the provider hears that the database is then read through a copy.
+  test('a file joins a model on a database: the card, and the copy said', async () => {
     providers.chat.mockResolvedValueOnce(call('propose_action', { userAsked: 'do', action: 'add_file_to_model', summary: 'Add the budget file.', request: 'Sales against budget' }));
-    providers.chat.mockResolvedValueOnce({ text: 'This report reads the shop database: a file cannot be joined to it.', toolCalls: [], usage: null });
     const res = await chat(owner, { ...ASK, messages: [{ role: 'user', text: 'Ajoute un axe budget' }] });
-    expect(res.body.proposals).toEqual([]);
+    expect(res.body.proposals[0]).toMatchObject({ kind: 'action', action: 'add_file_to_model', request: 'Sales against budget' });
     const system = providers.chat.mock.calls[0][0].system;
-    expect(system).toMatch(/this report reads the \w[\w ]* (database|dataset) "[^"]+", and a file cannot be joined to a database/);
-    expect(system).toMatch(/Create a report/);
-    const refused = providers.chat.mock.calls[1][0].messages.find((m) => m.role === 'tool').content;
-    // JSON-escaped on the tool message: the name is there, between escaped quotes.
-    expect(refused).toMatch(/this report reads the PostgreSQL database \\"testdb\\"/);
-    expect(refused).toMatch(/start a new report from files/);
+    expect(system).toMatch(/This model reads the PostgreSQL database "testdb": once a file joins it, that source is read through a copy/);
+    expect(system).not.toMatch(/cannot be joined/);
   });
 
   // Design is about the whole report: the other pages travel with the page

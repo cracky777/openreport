@@ -251,7 +251,7 @@ const PROPOSERS = {
       const summary = typeof args.summary === 'string' ? args.summary.slice(0, 200) : '';
       return { payload: { kind: 'action', action: 'remember_fields', summary, remember: items, modelId: ctx.modelId }, errors };
     }
-    const { action, errors } = validateActionProposal(args, { canEditModel: ctx.canEditModel, fileModel: ctx.fileModel, sourceLabel: ctx.sourceLabel, allowed, baseMaps: ctx.baseMaps });
+    const { action, errors } = validateActionProposal(args, { canEditModel: ctx.canEditModel, allowed, baseMaps: ctx.baseMaps });
     if (!action) return { payload: null, errors };
     // The model to open, or to build the report on, is the one of the
     // conversation, never a name the model chose.

@@ -8,8 +8,8 @@
 // model assistant's job, in the model editor. Asked to, they hand over a card
 // that opens it — only to who may change the model; the others are told who can.
 // One exception, asked for by Jonathan: data the model lacks (a budget, targets)
-// is not a trip to the model editor. On a model built on imported files, the
-// card takes the file in the conversation, links it to the model and finds how
+// is not a trip to the model editor. On any model (one on a database then reads
+// it through a copy), the card takes the file in the conversation, links it to the model and finds how
 // it joins the model's tables, which the user confirms (AiPanel/AddFileCard).
 //
 // The model never writes a cron expression: it says how often, which day and
@@ -75,18 +75,13 @@ function scheduleOf(args) {
   return { cron: `${m} ${h} ${monthDay} * *`, schedule: { frequency, monthDay, time: hhmm } };
 }
 
-// A file cannot join a model that reads a database: what the assistant tells a
-// business user instead, naming the source (never "a database" alone) and the
-// two ways out, in plain words.
-const noFileOn = (sourceLabel) => `no card: this report reads ${sourceLabel}, and a file cannot be joined to a database. Tell the user so in plain words, naming that source, then the two ways: (1) whoever manages that database adds the data as a table in it, and the model's owner adds that table in the model editor; (2) start a new report from files — in Chat, Create a report, then drop an export of this data and the new file together, and OpenReport joins them. Nothing else.`;
-
 /**
- * @param {{canEditModel?: boolean, fileModel?: boolean, sourceLabel?: string, allowed?: string[], baseMaps?: object[]}} ctx whether the user may change the data model;
- *        whether the model is built on imported files (the only ones a file can join), else what it reads, in words;
+ * @param {{canEditModel?: boolean, allowed?: string[], baseMaps?: object[]}} ctx whether the user may change the data model
+ *        (a file joins any model: one on a database then reads it through a copy);
  *        the actions this assistant may hand over; the base maps already added (add_map)
  * @returns {{ action: object|null, errors: string[] }} `action` is what the card applies
  */
-function validateActionProposal(args, { canEditModel = false, fileModel = false, sourceLabel = 'a database', allowed = ACTIONS_FOR.editor, baseMaps = [] } = {}) {
+function validateActionProposal(args, { canEditModel = false, allowed = ACTIONS_FOR.editor, baseMaps = [] } = {}) {
   const a = args && typeof args === 'object' ? args : {};
   if (!allowed.includes(a.action)) return { action: null, errors: [`action must be one of ${allowed.join(', ')}`] };
   // Asked "how do I schedule a report?", a real model scheduled one: the user
@@ -98,9 +93,8 @@ function validateActionProposal(args, { canEditModel = false, fileModel = false,
   }
   const summary = typeof a.summary === 'string' ? a.summary.slice(0, MAX_SUMMARY) : '';
   const request = typeof a.request === 'string' ? a.request.trim().slice(0, MAX_REQUEST) : '';
-  if (a.action === 'add_file_to_model') {
-    if (!canEditModel) return { action: null, errors: ['this user cannot change the data model: no card — say in one sentence that its owner or an admin can add that data to the model'] };
-    if (!fileModel) return { action: null, errors: [noFileOn(sourceLabel)] };
+  if (a.action === 'add_file_to_model' && !canEditModel) {
+    return { action: null, errors: ['this user cannot change the data model: no card — say in one sentence that its owner or an admin can add that data to the model'] };
   }
   if (OPENS_A_FORM.has(a.action)) return { action: { action: a.action, summary, request }, errors: [] };
   if (a.action === 'add_map') {

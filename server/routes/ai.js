@@ -377,9 +377,9 @@ router.post('/reports/:reportId/chat', requireAuth, chatLimiter, async (req, res
   }, { recall: recallFor(req) }));
 });
 
-// Only a model built on an imported file can take another file (models.js
-// refuses to mix a database and a file): decides whether that card is offered,
-// and otherwise what the assistant names when it says why not.
+// Whether the model reads only imported files, else what it reads, in words:
+// a file joins any model, but one on a database then reads it through a copy,
+// which the assistant says with its card.
 function sourceOf(modelRow) {
   const ds = db.prepare('SELECT db_type, db_name, extra_config FROM datasources WHERE id = ?').get(modelRow.datasource_id);
   return { fileModel: isFileSource(ds), sourceLabel: describeSource(ds) };
