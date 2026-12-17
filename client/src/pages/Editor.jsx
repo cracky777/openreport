@@ -1494,6 +1494,12 @@ export default function Editor({ reportId } = {}) {
         return null;
       }
     }
+    // A measure asked for itself: the card only saves it.
+    if (!(proposal.widgets || []).length) {
+      if (!defined.length) return { note: 'Already in the model: nothing to add' };
+      const where = model?.access === 'edit' || model?.access === 'manage' ? 'the model' : 'this report';
+      return { note: `${defined.length} measure${defined.length > 1 ? 's' : ''} saved on ${where} — in the Data panel` };
+    }
     const withDefined = defined.length
       ? { ...effectiveModel, measures: [...(effectiveModel?.measures || []).filter((m) => !defined.some((x) => x.name === m.name)), ...defined] }
       : effectiveModel;

@@ -338,7 +338,7 @@ const UNDO_CHANGE = {
  */
 const DECOR_PROPS = ['text', 'style', 'shape', 'fill', 'stroke', 'opacity', 'thickness', 'image', 'fit'];
 
-function widgetsToolFor({ library = [], withLayout = true, hasDate = true, assets = [], decor = true, measures = false, remember = measures, talk = false } = {}) {
+function widgetsToolFor({ library = [], withLayout = true, hasDate = true, assets = [], decor = true, measures = false, measuresAlone = false, remember = measures, talk = false } = {}) {
   const base = PROPOSE_WIDGETS.parameters.properties.widgets.items;
   const { layout, ...rest } = base.properties;
   const properties = withLayout ? { ...rest, layout } : { ...rest };
@@ -370,7 +370,11 @@ function widgetsToolFor({ library = [], withLayout = true, hasDate = true, asset
   // Where no report tool carries them (Ask, Let's Talk, the report editor's
   // assistant), measures are defined here. Remembering a field's meaning is
   // Let's Talk's and Ask's.
-  const top = { ...PROPOSE_WIDGETS.parameters.properties, widgets: { ...PROPOSE_WIDGETS.parameters.properties.widgets, items }, ...(measures ? { measures: MEASURES_PARAM } : {}), ...(remember ? { remember: REMEMBER_PARAM } : {}), ...(talk ? { answer: ANSWER_PARAM } : {}) };
+  // The report editor may save a measure asked for itself: no visual then.
+  const widgetsParam = measuresAlone
+    ? { ...PROPOSE_WIDGETS.parameters.properties.widgets, items, minItems: 0, description: 'The visuals to add. Empty when the user asked only for a measure: `measures` alone, the card saves it.' }
+    : { ...PROPOSE_WIDGETS.parameters.properties.widgets, items };
+  const top = { ...PROPOSE_WIDGETS.parameters.properties, widgets: widgetsParam, ...(measures ? { measures: MEASURES_PARAM } : {}), ...(remember ? { remember: REMEMBER_PARAM } : {}), ...(talk ? { answer: ANSWER_PARAM } : {}) };
   return { ...PROPOSE_WIDGETS, parameters: { ...PROPOSE_WIDGETS.parameters, properties: top } };
 }
 

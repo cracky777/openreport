@@ -113,6 +113,23 @@ describe('POST /api/ai/reports/:id/chat', () => {
     expect(JSON.stringify(action.parameters)).toContain('connect_database');
   });
 
+  // "Create a margin measure" with no visual went to the model assistant or
+  // was refused: the card now carries the measure alone, and saves it.
+  test('the report editor\'s assistant creates a measure asked for itself, with no visual', async () => {
+    providers.chat.mockResolvedValueOnce(call('propose_widgets', {
+      measures: [{ label: 'Double', kind: 'arithmetic', op: 'add', left: 'items.amt_sum', right: 'items.amt_sum' }],
+      widgets: [],
+    }));
+    const res = await chat(owner);
+    expect(res.status).toBe(200);
+    const tool = providers.chat.mock.calls[0][0].tools.find((t) => t.name === 'propose_widgets');
+    expect(tool.parameters.properties.widgets.minItems).toBe(0);
+    expect(providers.chat.mock.calls[0][0].system).toContain('Asked to create a measure itself');
+    expect(res.body.proposals[0].kind).toBe('widgets');
+    expect(res.body.proposals[0].widgets).toEqual([]);
+    expect(res.body.proposals[0].measures.map((m) => m.name)).toEqual(['_calc.double']);
+  });
+
   // What the model read comes back to the client, which replays it in the
   // next turns: "among these" can then name them.
   test('cache reads come back with the answer, a miss explains the rule', async () => {

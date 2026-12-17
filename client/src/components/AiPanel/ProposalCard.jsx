@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { TbCheck, TbPlus, TbPalette, TbArrowsMove, TbStack2, TbBrush, TbArrowBackUp, TbPuzzle, TbBulb, TbEye } from 'react-icons/tb';
+import { TbCheck, TbPlus, TbPalette, TbArrowsMove, TbStack2, TbBrush, TbArrowBackUp, TbPuzzle, TbBulb, TbEye, TbMathFunction } from 'react-icons/tb';
 import { WIDGET_TYPES, CustomVisualWidget } from '../Widgets';
 import { samplePreviewData, describeShaping, describeUnderstood, MAX_LISTED_MOVES, designChoice, keepChoices } from '../../utils/aiProposal';
 import WidgetPreview from './WidgetPreview';
@@ -230,7 +230,10 @@ export default function ProposalCard({ proposal, model, widgets, reportId, setti
       return next;
     }),
   } : null);
-  const nothingKept = !isVisual && !count;
+  // Measures the card defines; alone, saving them is the whole card.
+  const newMeasures = proposal.kind === 'widgets' && Array.isArray(proposal.measures) ? proposal.measures : [];
+  const measuresOnly = newMeasures.length > 0 && !(proposal.widgets || []).length;
+  const nothingKept = !isVisual && !count && !measuresOnly;
   const faded = (key) => (dropped.has(key) ? droppedStyle : null);
   // Same for a palette: one rule applied to the page, shown as one line.
   const schemeOps = isDesign ? proposal.ops.filter((op) => op.fromScheme) : [];
@@ -242,6 +245,7 @@ export default function ProposalCard({ proposal, model, widgets, reportId, setti
   let applyLabel = count > 1 ? `Add ${count} visuals` : 'Add visual';
   if (isDesign) applyLabel = `Apply ${count} change${count > 1 ? 's' : ''}`;
   if (isVisual) applyLabel = 'Add to library & insert';
+  if (measuresOnly) applyLabel = `Save ${newMeasures.length > 1 ? `${newMeasures.length} measures` : 'measure'}`;
 
   return (
     <div style={cardStyle}>
@@ -288,6 +292,15 @@ export default function ProposalCard({ proposal, model, widgets, reportId, setti
           </div>
         </div>
       ) : null}
+      {newMeasures.map((m, i) => (
+        <div key={`m${i}`} style={rowStyle}>
+          <TbMathFunction size={15} style={iconStyle} />
+          <div style={{ minWidth: 0 }}>
+            <div style={titleStyle}>{m.label || m.name}</div>
+            <div style={metaStyle}>New measure{m.description ? ` — ${m.description}` : ''}</div>
+          </div>
+        </div>
+      ))}
       {isDesign
         ? listedOps.map(({ op, key }) => <DesignOp key={key} op={op} titleOf={titleOf} choice={choiceFor(key)} />)
         : (proposal.widgets || []).map((w, i) => {

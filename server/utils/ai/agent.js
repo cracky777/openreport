@@ -140,7 +140,12 @@ const PROPOSERS = {
     // a visual to a report compiles them again, never trusting a compiled one.
     const measured = (givenCtx.mode === 'ask' || givenCtx.widgetMeasures) && Array.isArray(args && args.measures) ? validateMeasures(args.measures, givenCtx) : { measures: [], errors: [] };
     const ctx = measured.measures.length ? { ...givenCtx, effective: { ...givenCtx.effective, measures: [...givenCtx.effective.measures, ...measured.measures] } } : givenCtx;
-    const checked = validateWidgetsProposal(args, ctx);
+    // In the report editor a measure may be asked for itself, with no
+    // visual: the card then only saves it ("create a margin measure" was
+    // sent to the model assistant, or refused).
+    const measuresOnly = givenCtx.widgetMeasures && givenCtx.mode !== 'ask' && measured.measures.length > 0
+      && !(args && Array.isArray(args.widgets) && args.widgets.length);
+    const checked = measuresOnly ? { widgets: [], accepted: [], errors: [], warnings: [] } : validateWidgetsProposal(args, ctx);
     // Let's Talk: which part of the answer each visual follows, carried on the
     // widget through layout and colors (layoutNew rebuilds the list in its own order).
     const parts = givenCtx.talk ? answerParts(args && args.answer) : null;
@@ -164,6 +169,7 @@ const PROPOSERS = {
     const learned = givenCtx.mode === 'ask' && Array.isArray(args && args.remember) ? validateRemember(args.remember, givenCtx.effective) : { items: [], errors: [] };
     warnings.push(...learned.errors);
     const answer = parts ? parts.place(widgets) : null;
+    if (measuresOnly) return { payload: measured.errors.length ? null : { kind: 'widgets', widgets: [], measureOverrides: {}, ...measures }, errors: measured.errors, warnings };
     return { payload: widgets.length ? { kind: 'widgets', widgets, ...(answer ? { answer } : {}), measureOverrides, pageHeight: pageHeightOf(widgets, ctx.page), ...measures, ...(read.understood ? { understood: read.understood } : {}), ...(learned.items.length ? { remember: learned.items } : {}), ...colorsTag(ctx) } : null, errors, warnings };
   },
   ask_user(args, ctx) {
@@ -399,7 +405,7 @@ async function runChat({ config, user, orgId, report, effective, messages: given
   // Ask and the studio do: a ratio asked there went back and forth between it
   // and the model assistant, neither able to make it.
   const widgetMeasures = ask || !allowReport;
-  const proposalTools = [tools.widgetsToolFor({ library, withLayout: !ask, hasDate, assets, decor: !ask, measures: widgetMeasures, remember: ask, talk: talk && ask })];
+  const proposalTools = [tools.widgetsToolFor({ library, withLayout: !ask, hasDate, assets, decor: !ask, measures: widgetMeasures, measuresAlone: widgetMeasures && !ask, remember: ask, talk: talk && ask })];
   if (!ask) proposalTools.push(tools.PROPOSE_DESIGN_CHANGES);
   if (canWriteVisuals) proposalTools.push(tools.PROPOSE_CUSTOM_VISUAL);
   // A whole report is made where there is none yet (the Assistant panel), or
