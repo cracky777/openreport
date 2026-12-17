@@ -48,6 +48,23 @@ describe('arrangeDiagram', () => {
     const pos = arrangeDiagram(tables, joins, {}, (t) => (t === 'a' ? 30 : 4));
     expect(overlap(pos, tables, (t) => (t === 'a' ? 30 : 4))).toBe(false);
   });
+  test('a card expanded on the canvas is laid out at its height on screen, not a collapsed one', () => {
+    // Four dimensions of 30 columns: collapsed, 8 rows each; one expanded shows all 30.
+    const tables = ['f', 'a', 'b', 'c', 'd'];
+    const joins = [j('f', 'a'), j('f', 'b'), j('f', 'c'), j('f', 'd')];
+    const shown = (t) => (t === 'a' || t === 'b' ? tableHeight(8) + 22 * 24 : NaN);
+    const pos = layoutPositions({}, tables, joins, () => 30, { all: true, heightOf: shown });
+    const h = (t) => (Number.isFinite(shown(t)) ? shown(t) : tableHeight(30));
+    const clash = tables.some((x, i) => tables.some((y, k) => k > i
+      && pos[x].x < pos[y].x + TABLE_WIDTH && pos[y].x < pos[x].x + TABLE_WIDTH
+      && pos[x].y < pos[y].y + h(y) && pos[y].y < pos[x].y + h(x)));
+    expect(clash).toBe(false);
+    // Without the heights on screen, the same layout overlaps the expanded cards.
+    const blind = layoutPositions({}, tables, joins, () => 30, { all: true });
+    expect(tables.some((x, i) => tables.some((y, k) => k > i
+      && blind[x].x < blind[y].x + TABLE_WIDTH && blind[y].x < blind[x].x + TABLE_WIDTH
+      && blind[x].y < blind[y].y + h(y) && blind[y].y < blind[x].y + h(x)))).toBe(true);
+  });
 });
 
 describe('layoutPositions', () => {

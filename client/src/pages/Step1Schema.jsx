@@ -41,7 +41,7 @@ export default function Step1Schema({
   rls, setRls,
   rlsDialogTable, setRlsDialogTable,
   onRemoveTable, tableColumns,
-  onDetectRelationships, detecting, onArrange,
+  onDetectRelationships, detecting, onArrange, onCardHeights,
   // Only when an AI is configured: the same detection, the AI reading the names.
   onDetectWithAi = null, detectingWithAi = false,
   addFile,
@@ -90,6 +90,7 @@ export default function Step1Schema({
         dimensions={dimensions}
         measures={measures}
         onPositionsChange={setTablePositions}
+        onCardHeights={onCardHeights}
         onJoinsChange={setJoins}
         onAddDimension={addDimension}
         onAddMeasure={addMeasure}

@@ -27,6 +27,14 @@ export function tableHeight(columnCount) {
   return 44 + 20 + Math.min(n, VISIBLE_ROWS) * 24 + (n > VISIBLE_ROWS ? 24 : 0) + 4;
 }
 
+// A card's height: the one on screen when given and sound, else a collapsed card's.
+function cardHeight(columnCount, heightOf) {
+  return (t) => {
+    const shown = heightOf ? Number(heightOf(t)) : NaN;
+    return Number.isFinite(shown) && shown > 0 ? shown : tableHeight(columnCount(t));
+  };
+}
+
 function neighboursOf(tables, joins) {
   const out = new Map(tables.map((t) => [t, new Set()]));
   for (const j of joins || []) {
@@ -56,11 +64,14 @@ function factsOf(tables, joins, roles, near) {
  * @param {object[]} joins     { from_table, to_table }
  * @param {object} roles       { table: 'fact' | 'dimension' }
  * @param {function} columnCount  (table) → its number of columns
+ * @param {function} [heightOf]   (table) → the height its card has on screen,
+ *   when the canvas knows it (a card expanded past 8 columns, its search
+ *   open); else the height of a collapsed card of that many columns
  * @returns {object} { table: { x, y } }
  */
-export function arrangeDiagram(tables, joins = [], roles = {}, columnCount = () => VISIBLE_ROWS) {
+export function arrangeDiagram(tables, joins = [], roles = {}, columnCount = () => VISIBLE_ROWS, heightOf = null) {
   const near = neighboursOf(tables, joins);
-  const h = (t) => tableHeight(columnCount(t));
+  const h = cardHeight(columnCount, heightOf);
   const facts = factsOf(tables, joins, roles, near);
   const factSet = new Set(facts);
   const columns = new Map(); // column index → boxes { y, h }
@@ -159,17 +170,17 @@ export function arrangeDiagram(tables, joins = [], roles = {}, columnCount = () 
  * there is room — a diagram the author arranged keeps its arrangement.
  * Roles (`tableType`) are kept.
  */
-export function layoutPositions(current, tables, joins, columnCount, { all = false } = {}) {
+export function layoutPositions(current, tables, joins, columnCount, { all = false, heightOf = null } = {}) {
   const placed = tables.filter((t) => current?.[t] && typeof current[t].x === 'number');
   const roles = Object.fromEntries(tables.map((t) => [t, current?.[t]?.tableType]).filter(([, r]) => r));
   const keep = (t, p) => ({ ...(current?.[t] || {}), x: p.x, y: p.y });
   if (all || placed.length <= 1) {
-    const laid = arrangeDiagram(tables, joins, roles, columnCount);
+    const laid = arrangeDiagram(tables, joins, roles, columnCount, heightOf);
     return { ...(current || {}), ...Object.fromEntries(tables.map((t) => [t, keep(t, laid[t])])) };
   }
   const next = { ...current };
   const near = neighboursOf(tables, joins);
-  const h = (t) => tableHeight(columnCount(t));
+  const h = cardHeight(columnCount, heightOf);
   const boxes = placed.map((t) => ({ x: next[t].x, y: next[t].y, w: TABLE_WIDTH, h: h(t) }));
   const clear = (b) => boxes.every((o) => b.x >= o.x + o.w + 40 || o.x >= b.x + b.w + 40 || b.y >= o.y + o.h + 40 || o.y >= b.y + b.h + 40);
   for (const t of tables.filter((x) => !placed.includes(x))) {

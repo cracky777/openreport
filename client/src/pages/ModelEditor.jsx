@@ -172,6 +172,9 @@ export default function ModelEditor() {
   // changes against (utils/mergeModelEdits), so it does not erase what was
   // saved meanwhile from elsewhere.
   const savedBaseRef = useRef(null);
+  // (table) → the height of its card on the diagram, as SchemaCanvas draws it.
+  const cardHeightRef = useRef(null);
+  const onCardHeights = useCallback((heightOf) => { cardHeightRef.current = heightOf; }, []);
   const [model, setModel] = useState(null);
   const [tableSearch, setTableSearch] = useState('');
   const [tablesError, setTablesError] = useState(null);
@@ -424,7 +427,7 @@ export default function ModelEditor() {
       setDimensions((prev) => (prev.some((d) => d.table === t) ? prev : [...prev, ...auto.dimensions]));
       setMeasures((prev) => (prev.some((m) => m.table === t) ? prev : [...prev, ...auto.measures]));
     }
-    setTablePositions((prev) => layoutPositions(prev, tables, joins, (t) => (tableColumns[t] || []).length || 8));
+    setTablePositions((prev) => layoutPositions(prev, tables, joins, (t) => (tableColumns[t] || []).length || 8, { heightOf: cardHeightRef.current }));
     setStep(1);
     // New tables arrive joined as the database declares them.
     if (toLoad.length) {
@@ -752,7 +755,7 @@ export default function ModelEditor() {
     setDimensions(next.dimensions);
     setMeasures(next.measures);
     // A card that arranges the tables: laid out by the joins, at the cards' real heights.
-    setTablePositions(proposal.positions ? layoutPositions(next.tablePositions, selectedTables, next.joins, (t) => (tableColumns[t] || []).length, { all: true }) : next.tablePositions);
+    setTablePositions(proposal.positions ? layoutPositions(next.tablePositions, selectedTables, next.joins, (t) => (tableColumns[t] || []).length, { all: true, heightOf: cardHeightRef.current }) : next.tablePositions);
     setDomains(next.domains);
     // The glossary is read in step 3: show it when that is all that changed.
     if ((proposal.domains || (proposal.glossary || []).length) && !(proposal.joins || []).length && !(proposal.fields || []).length && !(proposal.measures || []).length) setStep(2);
@@ -1237,7 +1240,8 @@ export default function ModelEditor() {
           onRemoveTable={removeTable} tableColumns={tableColumns}
           onDetectRelationships={detectRelationships} detecting={detecting}
           onDetectWithAi={aiStatus?.enabled && selectedTables.length > 1 ? detectWithAi : null} detectingWithAi={detectingWithAi}
-          onArrange={() => setTablePositions((prev) => layoutPositions(prev, selectedTables, joins, (t) => (tableColumns[t] || []).length, { all: true }))}
+          onArrange={() => setTablePositions((prev) => layoutPositions(prev, selectedTables, joins, (t) => (tableColumns[t] || []).length, { all: true, heightOf: cardHeightRef.current }))}
+          onCardHeights={onCardHeights}
           addFile={canLinkSources ? { sources: linkableFiles, onImport: () => addFileRef.current?.click(), onPick: linkExisting } : null}
         />
       )}

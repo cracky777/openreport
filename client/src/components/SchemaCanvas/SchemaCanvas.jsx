@@ -79,6 +79,9 @@ export default function SchemaCanvas({
   dimensions,
   measures,
   onPositionsChange,
+  // Handed (table) → the height its card has now (expanded, search open):
+  // Arrange tables lays the cards out by it, not by a collapsed card's.
+  onCardHeights = null,
   onJoinsChange,
   onAddDimension,
   onAddMeasure,
@@ -197,6 +200,13 @@ export default function SchemaCanvas({
   const hasMore = useCallback((tableName) => {
     return !searchOf(tableName) && (sortedTables[tableName] || []).length > DEFAULT_MAX_VISIBLE;
   }, [sortedTables, searchOf]);
+
+  // The height each card has now, for Arrange tables (see onCardHeights).
+  useEffect(() => {
+    onCardHeights?.((tableName) => (tables[tableName]
+      ? rowsTop(tableName) + rowCount(tableName) * ROW_HEIGHT + (hasMore(tableName) ? 24 : 0) + 4
+      : NaN));
+  }, [onCardHeights, tables, rowsTop, rowCount, hasMore]);
 
   const toggleExpand = (tableName) => {
     setCollapsedTables((prev) => ({ ...prev, [tableName]: prev[tableName] === false ? true : false }));
