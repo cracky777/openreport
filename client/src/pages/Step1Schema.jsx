@@ -69,7 +69,7 @@ export default function Step1Schema({
             disabled={detectingWithAi}
             title="Ask the AI which columns join the tables: it reads the table and column names and types, never a row. What it finds goes through the same checks — from fact to dimension tables, without loops"
           >
-            <TbSparkles size={14} /> {detectingWithAi ? 'Asking the AI…' : 'Test with AI'}
+            <TbSparkles size={14} /> {detectingWithAi ? 'Asking the AI…' : 'Detect relationships with AI'}
           </button>
         )}
         {onArrange && (
