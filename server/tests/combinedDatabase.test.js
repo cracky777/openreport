@@ -24,6 +24,12 @@ const mockPg = {
       ],
     },
     customers: { columns: [{ column_name: 'id', data_type: 'bigint' }], rows: [{ id: 9007199254740993n }] },
+    // As the BigQuery client hands them: NUMERIC as a Big.js number, TIMESTAMP
+    // as a { value } holding an ISO text in UTC.
+    payments: {
+      columns: [{ column_name: 'amount', data_type: 'numeric' }, { column_name: 'code', data_type: 'string' }, { column_name: 'at', data_type: 'timestamp' }],
+      rows: [{ amount: new (require('big.js'))('123.45'), code: new (require('big.js'))('7'), at: { value: '2024-03-04T05:06:07.123456Z' } }],
+    },
   },
 };
 
@@ -136,6 +142,19 @@ describe('A model combining a database and a file', () => {
     expect(orders[0]).toEqual({ day: '2024-01-02', note: '{"a":1}' });
     const [c] = await conn.query('SELECT CAST(id AS VARCHAR) AS id FROM customers');
     expect(c.id).toBe('9007199254740993');
+  });
+
+  test('BigQuery values copy: a NUMERIC as its number, a TIMESTAMP as its time', async () => {
+    const u = seedUser({ role: 'editor' });
+    const m = await salesModel(u);
+    db.prepare('UPDATE models SET selected_tables = ? WHERE id = ?').run(JSON.stringify(['sales.orders', 'payments', m.articles]), m.id);
+    const refresh = await request(app).post(`/api/models/${m.id}/copies/refresh`).use(as(u));
+    expect(refresh.body.error).toBeUndefined();
+    expect(refresh.status).toBe(200);
+    const { connectionForModel, querySourceOf } = require('../utils/modelSources');
+    const row = db.prepare('SELECT * FROM models WHERE id = ?').get(m.id);
+    const [p] = await connectionForModel(row, querySourceOf(row)).query('SELECT amount * 2 AS twice, code, CAST("at" AS VARCHAR) AS "at" FROM payments');
+    expect(p).toEqual({ twice: 246.9, code: '7', at: '2024-03-04 05:06:07.123456' });
   });
 
   test('a refresh shows new rows; the copies route says when and how many', async () => {

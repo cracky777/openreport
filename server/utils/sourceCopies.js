@@ -47,6 +47,11 @@ const pad = (n, w = 2) => String(n).padStart(w, '0');
 function plainValue(v, type) {
   if (v === null || v === undefined) return null;
   if (v && typeof v === 'object' && !(v instanceof Date) && !Buffer.isBuffer(v) && 'value' in v) v = v.value;
+  // A number object — BigQuery hands NUMERIC and BIGNUMERIC as Big.js — is
+  // its text: JSON.stringify would write it quoted ("123.45"), which no
+  // number column reads, and the whole copy failed.
+  if (v && typeof v === 'object' && !(v instanceof Date) && !Buffer.isBuffer(v) && !Array.isArray(v)
+    && typeof v.toString === 'function' && v.toString !== Object.prototype.toString) v = v.toString();
   if (typeof v === 'bigint') return v.toString();
   if (v instanceof Date) {
     if (Number.isNaN(v.getTime())) return null;
