@@ -31,8 +31,8 @@ export default function Step1Schema({
   schemaTablesData,
   tablePositions, setTablePositions,
   joins, setJoins,
-  dimensions, setDimensions,
-  measures, setMeasures,
+  dimensions,
+  measures,
   addDimension, addMeasure, flagMatches,
   modelId, datasourceId, linkedTables,
   isNumeric, isDateType,
@@ -40,7 +40,7 @@ export default function Step1Schema({
   validateColumnType, validatingColumn, validationResults,
   rls, setRls,
   rlsDialogTable, setRlsDialogTable,
-  setSelectedTables, tableColumns,
+  onRemoveTable, tableColumns,
   onDetectRelationships, detecting, onArrange,
   // Only when an AI is configured: the same detection, the AI reading the names.
   onDetectWithAi = null, detectingWithAi = false,
@@ -106,18 +106,7 @@ export default function Step1Schema({
         validationResults={validationResults}
         rlsTable={rls?.enabled ? rls?.table : null}
         onOpenRLS={(tableName) => setRlsDialogTable(tableName)}
-        onRemoveTable={(tableName) => {
-          setSelectedTables((prev) => prev.filter((t) => t !== tableName));
-          setTablePositions((prev) => {
-            const next = { ...prev };
-            delete next[tableName];
-            return next;
-          });
-          setJoins((prev) => prev.filter((j) => j.from_table !== tableName && j.to_table !== tableName));
-          setDimensions((prev) => prev.filter((d) => d.table !== tableName));
-          setMeasures((prev) => prev.filter((m) => m.table !== tableName));
-          if (rls?.table === tableName) setRls({});
-        }}
+        onRemoveTable={onRemoveTable}
       />
       {rlsDialogTable && (
         <RLSDialog

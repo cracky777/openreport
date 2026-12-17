@@ -507,10 +507,26 @@ export default function ModelEditor() {
     }
   };
 
+  // A table taken out of the model takes along what hangs on it: its joins,
+  // its place on the diagram, its fields, the row-level security set on it.
+  // Unticked in the Tables step, its joins stayed and drew to nowhere.
+  const removeTable = (tableName) => {
+    setSelectedTables((prev) => prev.filter((t) => t !== tableName));
+    setTablePositions((prev) => {
+      if (!(tableName in (prev || {}))) return prev;
+      const next = { ...prev };
+      delete next[tableName];
+      return next;
+    });
+    setJoins((prev) => prev.filter((j) => j.from_table !== tableName && j.to_table !== tableName));
+    setDimensions((prev) => prev.filter((d) => d.table !== tableName));
+    setMeasures((prev) => prev.filter((m) => m.table !== tableName));
+    if (rls?.table === tableName) setRls({});
+  };
+
   const toggleTable = (tableName) => {
-    setSelectedTables((prev) =>
-      prev.includes(tableName) ? prev.filter((t) => t !== tableName) : [...prev, tableName]
-    );
+    if (selectedTables.includes(tableName)) removeTable(tableName);
+    else setSelectedTables((prev) => (prev.includes(tableName) ? prev : [...prev, tableName]));
   };
 
   // Effective type + optional format for a column. Reads the override map
@@ -1218,7 +1234,7 @@ export default function ModelEditor() {
           validateColumnType={validateColumnType} validatingColumn={validatingColumn} validationResults={validationResults}
           rls={rls} setRls={setRls}
           rlsDialogTable={rlsDialogTable} setRlsDialogTable={setRlsDialogTable}
-          setSelectedTables={setSelectedTables} tableColumns={tableColumns}
+          onRemoveTable={removeTable} tableColumns={tableColumns}
           onDetectRelationships={detectRelationships} detecting={detecting}
           onDetectWithAi={aiStatus?.enabled && selectedTables.length > 1 ? detectWithAi : null} detectingWithAi={detectingWithAi}
           onArrange={() => setTablePositions((prev) => layoutPositions(prev, selectedTables, joins, (t) => (tableColumns[t] || []).length, { all: true }))}
