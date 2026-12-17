@@ -132,8 +132,17 @@ export function categoryLabelRoom({ labels, rotate = 0, fontSize = 11, chartWidt
   if (!rotate) {
     // Flat labels share the width; the chart already hides those that would
     // still overlap.
-    const perLabel = chartWidth / Math.max(1, (labels || []).length);
-    return { axisLabel: cut(Math.max(60, perLabel)), margin: defaultMargin };
+    // The box is never wider than the slot of its category (less a gap) nor
+    // than the text itself: with a 60px floor, labels on a phone were given
+    // boxes wider than the room between two bars.
+    const perLabel = (chartWidth * 0.85) / Math.max(1, (labels || []).length);
+    const axisLabel = cut(Math.max(24, Math.min(Math.ceil(widest) + 2, perLabel - 6)));
+    // When every label fits, say so: ECharts' automatic interval keeps the
+    // widest one it ever computed, so a chart first laid out narrow (a phone,
+    // a stacked report before its column had a width) went on hiding one
+    // label in two once it had all the room it needed.
+    if (widest + 8 <= perLabel) axisLabel.interval = 0;
+    return { axisLabel, margin: defaultMargin };
   }
   // Tilted: the width whose vertical projection fits the room below the axis.
   const rad = (Math.abs(rotate) * Math.PI) / 180;

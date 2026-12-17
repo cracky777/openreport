@@ -84,3 +84,15 @@ describe('axisUnitOf', () => {
     expect(axisUnitOf({})).toBeNull();
   });
 });
+
+describe('categoryLabelRoom, flat labels', () => {
+  test('labels that all fit are all shown, whatever width the chart was first drawn at', () => {
+    const { axisLabel } = categoryLabelRoom({ labels: ['France', 'Germany', 'Italy', 'Spain'], chartWidth: 340 });
+    expect(axisLabel.interval).toBe(0);
+    expect(axisLabel.width).toBeLessThanOrEqual(340 * 0.85 / 4);
+  });
+  test('labels that cannot all fit are left to the chart to thin out', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `Category ${i}`);
+    expect(categoryLabelRoom({ labels: many, chartWidth: 340 }).axisLabel.interval).toBeUndefined();
+  });
+});
