@@ -4,7 +4,7 @@ import { WIDGET_TYPES, BAR_SUB_TYPES, LINE_SUB_TYPES, COMBO_SUB_TYPES, TABLE_SUB
 
 // Widget types whose flyout just adds the base type with the chosen sub-type.
 const SUB_TYPE_MENUS = { bar: BAR_SUB_TYPES, line: LINE_SUB_TYPES, combo: COMBO_SUB_TYPES, gauge: GAUGE_SUB_TYPES };
-import { TbEye, TbHelp, TbArrowLeft, TbSettings, TbShape, TbRefresh, TbArrowBackUp, TbArrowForwardUp, TbPuzzle, TbUpload, TbDownload, TbHandClick, TbFilter, TbToggleLeft, TbToggleRightFilled, TbPlus, TbX } from 'react-icons/tb';
+import { TbEye, TbHelp, TbArrowLeft, TbSettings, TbShape, TbRefresh, TbArrowBackUp, TbArrowForwardUp, TbPuzzle, TbUpload, TbDownload, TbHandClick, TbFilter, TbToggleLeft, TbToggleRightFilled, TbPlus, TbX, TbDotsVertical } from 'react-icons/tb';
 import RobotHead from '../RobotHead';
 import { useIsCompact } from '../../hooks/useMediaQuery';
 import { ICON_SIZE } from '../actionIcons';
@@ -195,6 +195,14 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
   // pushing the title onto a row of its own.
   const compact = useIsCompact();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // On a phone the open palette takes a third of what the canvas has left:
+  // once a visual is placed it folds away, the new visual and its settings
+  // being what the user wants to see next.
+  const addWidget = (...args) => {
+    onAddWidget(...args);
+    if (compact) setPaletteOpen(false);
+  };
   const [openMenu, setOpenMenu] = useState(null); // 'bar' | 'line' | 'refresh' | null
   const currentKey = paletteKeyOf(selectedVisual);
   const isCurrentObject = (st) => currentKey === 'objects' && st.type === selectedVisual.type
@@ -249,12 +257,12 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
   };
 
   const handleAddWithSubType = (type, subType) => {
-    onAddWidget(type, subType);
+    addWidget(type, subType);
     setOpenMenu(null);
   };
 
   const handleAddCustomVisual = (visual, forceNew = false) => {
-    onAddWidget('customVisual', null, {
+    addWidget('customVisual', null, {
       visualId: visual.id,
       visualName: visual.name,
       bundleUrl: visual.bundleUrl,
@@ -326,95 +334,7 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
       .filter(([, meta]) => !meta.hidden),
   })).filter((g) => g.items.length > 0);
 
-  return (
-    <div
-      style={_hs1}
-    >
-      {!demo && <div style={utilityGroupStyle}>
-        <div style={_hs2}
-          onMouseEnter={() => scheduleHover('back')}
-          onMouseLeave={clearHover}>
-          <button
-            aria-label="Back"
-            title="Back"
-            onClick={() => navigate(typeof backTo === 'string' && backTo.startsWith('/studio/') ? backTo : '/')}
-            aria-label="Back"
-            style={utilityIconBtn}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'var(--bg-panel)';
-              e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'transparent';
-              e.currentTarget.style.boxShadow = 'none';
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-          >
-            <TbArrowLeft size={18} color="var(--text-secondary)" />
-          </button>
-          <WidgetTooltip text="Back" show={hoverKey === 'back'} />
-        </div>
-      </div>}
-
-      {/* Undo / Redo pill group */}
-      <div style={utilityGroupStyle}>
-        <div style={_hs3}
-          onMouseEnter={() => scheduleHover('undo')}
-          onMouseLeave={clearHover}>
-          <button            aria-label="Undo"
-            title="Undo"
- onClick={onUndo} disabled={!canUndo}
-            style={{ ...utilityIconBtn, opacity: canUndo ? 1 : 0.35, cursor: canUndo ? 'pointer' : 'not-allowed' }}
-            onMouseEnter={(e) => { if (canUndo) { e.currentTarget.style.background = 'var(--bg-panel)'; e.currentTarget.style.boxShadow = 'var(--shadow-md)'; e.currentTarget.style.transform = 'translateY(-1px)'; } }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'translateY(0)'; }}
-          >
-            <TbArrowBackUp size={18} color="var(--text-secondary)" />
-          </button>
-          <WidgetTooltip text="Undo (Ctrl+Z)" show={hoverKey === 'undo'} />
-        </div>
-        <div style={_hs4} />
-        <div style={_hs5}
-          onMouseEnter={() => scheduleHover('redo')}
-          onMouseLeave={clearHover}>
-          <button            aria-label="Redo"
-            title="Redo"
- onClick={onRedo} disabled={!canRedo}
-            style={{ ...utilityIconBtn, opacity: canRedo ? 1 : 0.35, cursor: canRedo ? 'pointer' : 'not-allowed' }}
-            onMouseEnter={(e) => { if (canRedo) { e.currentTarget.style.background = 'var(--bg-panel)'; e.currentTarget.style.boxShadow = 'var(--shadow-md)'; e.currentTarget.style.transform = 'translateY(-1px)'; } }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'translateY(0)'; }}
-          >
-            <TbArrowForwardUp size={18} color="var(--text-secondary)" />
-          </button>
-          <WidgetTooltip text="Redo (Ctrl+Y)" show={hoverKey === 'redo'} />
-        </div>
-      </div>
-
-      {!compact && <div style={_hs6} />}
-
-      <input
-        type="text"
-        value={reportTitle}
-        onChange={(e) => onTitleChange(e.target.value)}
-        style={compact ? _hs7Compact : _hs7}
-        title={reportTitle}
-        onFocus={(e) => { e.currentTarget.style.background = 'var(--bg-subtle)'; e.currentTarget.style.borderColor = 'var(--border-default)'; }}
-        onBlur={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; }}
-        placeholder="Report title"
-      />
-
-      {!compact && <div style={_hs8} />}
-
-      {compact && (
-        <button
-          onClick={() => setPaletteOpen((v) => !v)}
-          style={paletteToggleStyle(paletteOpen)}
-          aria-expanded={paletteOpen}
-          title={paletteOpen ? 'Hide the widget palette' : 'Add a widget'}
-        >
-          {paletteOpen ? <TbX size={16} /> : <TbPlus size={16} />}
-        </button>
-      )}
+  const palette = (
       <div style={compact && !paletteOpen ? hiddenStyle : _hs9} data-tour="palette">
         {groupedWidgets.map((group, gi) => (
           <div key={group.name} style={_hs10}>
@@ -433,7 +353,7 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
                   <button
                     aria-label={`Add ${label}`}
                     aria-pressed={current}
-                    onClick={() => { if (!hasSubTypes) onAddWidget(type); }}
+                    onClick={() => { if (!hasSubTypes) addWidget(type); }}
                     style={widgetBtnStyle(openMenu === type, iconColor, current)}
                     onMouseEnter={(e) => {
                       scheduleHover(type);
@@ -481,7 +401,7 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
                       {TABLE_SUB_TYPES.map((st) => {
                         const StIcon = st.icon;
                         return (
-                          <button key={st.value} onClick={() => { onAddWidget(st.value); setOpenMenu(null); }}
+                          <button key={st.value} onClick={() => { addWidget(st.value); setOpenMenu(null); }}
                             style={{ ...dropdownItem, ...currentItem(currentVariant === st.value) }}
                             onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-hover)'}
                             onMouseLeave={(e) => { e.currentTarget.style.background = currentVariant === st.value ? 'var(--accent-primary-soft)' : 'var(--bg-panel)'; }}>
@@ -493,7 +413,7 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
                   )}
                   {openMenu === type && type === 'filter' && (
                     <div style={dropdownStyle}><div style={dropdownInner}>
-                      <button onClick={() => { onAddWidget('filter'); setOpenMenu(null); }} style={{ ...dropdownItem, ...currentItem(current) }}
+                      <button onClick={() => { addWidget('filter'); setOpenMenu(null); }} style={{ ...dropdownItem, ...currentItem(current) }}
                         onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-hover)'}
                         onMouseLeave={(e) => { e.currentTarget.style.background = current ? 'var(--accent-primary-soft)' : 'var(--bg-panel)'; }}>
                         <TbFilter size={14} color={iconColor} style={_hs17} />Visual Filter
@@ -556,7 +476,7 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
               {OBJECT_SUB_TYPES.map((st) => {
                 const StIcon = st.icon;
                 return (
-                  <button key={st.value} onClick={() => { onAddWidget(st.type, null, st.config, st.size); setOpenMenu(null); }}
+                  <button key={st.value} onClick={() => { addWidget(st.type, null, st.config, st.size); setOpenMenu(null); }}
                     style={{ ...dropdownItem, ...currentItem(isCurrentObject(st)) }}
                     onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-hover)'}
                     onMouseLeave={(e) => { e.currentTarget.style.background = isCurrentObject(st) ? 'var(--accent-primary-soft)' : 'var(--bg-panel)'; }}>
@@ -697,6 +617,283 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
           </>
         )}
       </div>
+  );
+  const prompts = (
+    <>
+      {/* Unsaved-changes prompt before previewing */}
+      {previewPrompt && (
+        <>
+          <div onClick={() => setPreviewPrompt(false)}
+            style={_hs53} />
+          <div style={_hs54}>
+            <div style={_hs55}>
+              You have unsaved changes
+            </div>
+            <div style={_hs56}>
+              The preview opens in a new tab and shows the last saved version of your report. Would you like to save before previewing?
+            </div>
+            <div style={_hs57}>
+              <button
+                onClick={() => setPreviewPrompt(false)}
+                style={_hs58}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => { setPreviewPrompt(false); openPreview(); }}
+                style={_hs59}
+              >
+                Preview without saving
+              </button>
+              <button
+                onClick={async () => {
+                  setPreviewPrompt(false);
+                  await onSave?.();
+                  openPreview();
+                }}
+                style={_hs60}
+              >
+                Save and preview
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Unsaved-changes prompt before rebuilding the cache. The rebuild
+          reads the widget list from the saved DB state to enumerate grains
+          — unsaved widgets would be invisible to the plan and their later
+          queries would silently miss the rollup planner. */}
+      {rebuildPrompt && (
+        <>
+          <div onClick={() => setRebuildPrompt(false)}
+            style={_hs61} />
+          <div style={_hs62}>
+            <div style={_hs63}>
+              You have unsaved changes
+            </div>
+            <div style={_hs64}>
+              <button
+                onClick={() => setRebuildPrompt(false)}
+                style={_hs65}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  setRebuildPrompt(false);
+                  await onSave?.();
+                  onRebuildCache?.();
+                }}
+                style={_hs66}
+              >
+                Save and rebuild
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+
+  const goBack = () => navigate(typeof backTo === 'string' && backTo.startsWith('/studio/') ? backTo : '/');
+  const closeMore = () => setMoreOpen(false);
+
+  // On a phone, one bar: what is used at every step stays in it (back, undo,
+  // redo, add a visual, the assistant, preview, Save) and the rest goes in a
+  // ⋯ menu — rename, refresh, interactions, settings, export. Two rows of
+  // icons took a sixth of the screen above a canvas that is small already.
+  if (compact) {
+    return (
+      <div style={compactBarStyle}>
+        <div style={compactRowStyle}>
+          {!demo && (
+            <button aria-label="Back" title="Back" onClick={goBack} style={compactIconBtn(true)}>
+              <TbArrowLeft size={20} />
+            </button>
+          )}
+          <button aria-label="Undo" title="Undo" onClick={onUndo} disabled={!canUndo} style={compactIconBtn(canUndo)}>
+            <TbArrowBackUp size={20} />
+          </button>
+          <button aria-label="Redo" title="Redo" onClick={onRedo} disabled={!canRedo} style={compactIconBtn(canRedo)}>
+            <TbArrowForwardUp size={20} />
+          </button>
+          <button
+            onClick={() => setPaletteOpen((v) => !v)}
+            style={paletteToggleStyle(paletteOpen)}
+            aria-expanded={paletteOpen}
+            title={paletteOpen ? 'Hide the widget palette' : 'Add a widget'}
+            aria-label={paletteOpen ? 'Hide the widget palette' : 'Add a widget'}
+          >
+            {paletteOpen ? <TbX size={18} /> : <TbPlus size={18} />}
+          </button>
+          {aiEnabled && (
+            <button aria-label="AI assistant" data-tour="ai" aria-pressed={aiOpen} onClick={onToggleAi}
+              style={{ ...compactIconBtn(true), ...(aiOpen ? { background: 'var(--accent-primary-soft)', boxShadow: 'inset 0 0 0 1px var(--accent-primary)' } : null) }}>
+              <RobotHead size={22} />
+            </button>
+          )}
+          {!demo && (
+            <button aria-label="Preview" title="Preview" onClick={handlePreviewClick} style={{ ...compactIconBtn(true), background: 'var(--accent-cyan-soft)', color: 'var(--accent-cyan)' }}>
+              <TbEye size={20} />
+            </button>
+          )}
+          {!demo && (
+            <button data-tour="save" onClick={onSave} disabled={saving} style={{ ...saveBtnStyle(saving), height: 38, padding: '0 14px' }}>
+              <span>{saving ? 'Saving…' : 'Save'}</span>
+            </button>
+          )}
+          <div style={_hs2}>
+            <button aria-label="More actions" title="More actions" aria-haspopup="menu" data-more-open={moreOpen ? '' : undefined}
+              onClick={() => setMoreOpen((v) => !v)} style={{ ...compactIconBtn(true), ...(moreOpen ? { background: 'var(--accent-primary-soft)' } : null) }}>
+              <TbDotsVertical size={20} />
+            </button>
+            {moreOpen && (
+              <>
+                <div onClick={closeMore} style={moreBackdrop} />
+                <div role="menu" style={moreMenuStyle}>
+                  <label style={moreTitleLabel}>
+                    Report title
+                    <input type="text" value={reportTitle} onChange={(e) => onTitleChange(e.target.value)} placeholder="Report title" style={moreTitleInput} />
+                  </label>
+                  {onRefresh && (
+                    <button role="menuitem" style={moreItem} disabled={refreshing || cacheWarming}
+                      onClick={() => { closeMore(); onRefresh(); }}>
+                      <TbRefresh size={18} /> {refreshing ? 'Refreshing…' : 'Refresh data'}
+                    </button>
+                  )}
+                  {onRefresh && onRebuildCache && (
+                    <button role="menuitem" style={moreItem} disabled={refreshing || cacheWarming}
+                      onClick={() => { closeMore(); if (isReportDirty?.()) setRebuildPrompt(true); else onRebuildCache(); }}>
+                      <TbRefresh size={18} /> Rebuild the cache
+                    </button>
+                  )}
+                  {onToggleEditInteractions && (
+                    <button role="menuitem" style={moreItem} disabled={!canEditInteractions && !editInteractions}
+                      onClick={() => { closeMore(); onToggleEditInteractions(); }}>
+                      <TbHandClick size={18} /> {editInteractions ? 'Exit edit interactions' : 'Edit interactions'}
+                    </button>
+                  )}
+                  {!demo && (
+                    <button role="menuitem" style={moreItem} onClick={() => { closeMore(); onOpenSettings(); }}>
+                      <TbSettings size={18} /> Report settings
+                    </button>
+                  )}
+                  {exportMenu && (
+                    <div style={moreExportRow}>
+                      <span>Export</span>
+                      {exportMenu}
+                    </div>
+                  )}
+                  {demo && <div style={moreNote}>Demo · nothing is saved</div>}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        {cacheWarming && (
+          <div className="rollup-progress determinate" role="progressbar"
+            aria-valuenow={Math.round(cacheWarmPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Rebuilding cache"
+            style={{ height: 3 }}>
+            <span style={{ width: `${Math.max(0, Math.min(100, cacheWarmPct))}%` }} />
+          </div>
+        )}
+        {paletteOpen && palette}
+        {prompts}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={_hs1}
+    >
+      {!demo && <div style={utilityGroupStyle}>
+        <div style={_hs2}
+          onMouseEnter={() => scheduleHover('back')}
+          onMouseLeave={clearHover}>
+          <button
+            aria-label="Back"
+            title="Back"
+            onClick={() => navigate(typeof backTo === 'string' && backTo.startsWith('/studio/') ? backTo : '/')}
+            aria-label="Back"
+            style={utilityIconBtn}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'var(--bg-panel)';
+              e.currentTarget.style.boxShadow = 'var(--shadow-md)';
+              e.currentTarget.style.transform = 'translateY(-1px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
+          >
+            <TbArrowLeft size={18} color="var(--text-secondary)" />
+          </button>
+          <WidgetTooltip text="Back" show={hoverKey === 'back'} />
+        </div>
+      </div>}
+
+      {/* Undo / Redo pill group */}
+      <div style={utilityGroupStyle}>
+        <div style={_hs3}
+          onMouseEnter={() => scheduleHover('undo')}
+          onMouseLeave={clearHover}>
+          <button            aria-label="Undo"
+            title="Undo"
+ onClick={onUndo} disabled={!canUndo}
+            style={{ ...utilityIconBtn, opacity: canUndo ? 1 : 0.35, cursor: canUndo ? 'pointer' : 'not-allowed' }}
+            onMouseEnter={(e) => { if (canUndo) { e.currentTarget.style.background = 'var(--bg-panel)'; e.currentTarget.style.boxShadow = 'var(--shadow-md)'; e.currentTarget.style.transform = 'translateY(-1px)'; } }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'translateY(0)'; }}
+          >
+            <TbArrowBackUp size={18} color="var(--text-secondary)" />
+          </button>
+          <WidgetTooltip text="Undo (Ctrl+Z)" show={hoverKey === 'undo'} />
+        </div>
+        <div style={_hs4} />
+        <div style={_hs5}
+          onMouseEnter={() => scheduleHover('redo')}
+          onMouseLeave={clearHover}>
+          <button            aria-label="Redo"
+            title="Redo"
+ onClick={onRedo} disabled={!canRedo}
+            style={{ ...utilityIconBtn, opacity: canRedo ? 1 : 0.35, cursor: canRedo ? 'pointer' : 'not-allowed' }}
+            onMouseEnter={(e) => { if (canRedo) { e.currentTarget.style.background = 'var(--bg-panel)'; e.currentTarget.style.boxShadow = 'var(--shadow-md)'; e.currentTarget.style.transform = 'translateY(-1px)'; } }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.transform = 'translateY(0)'; }}
+          >
+            <TbArrowForwardUp size={18} color="var(--text-secondary)" />
+          </button>
+          <WidgetTooltip text="Redo (Ctrl+Y)" show={hoverKey === 'redo'} />
+        </div>
+      </div>
+
+      {!compact && <div style={_hs6} />}
+
+      <input
+        type="text"
+        value={reportTitle}
+        onChange={(e) => onTitleChange(e.target.value)}
+        style={compact ? _hs7Compact : _hs7}
+        title={reportTitle}
+        onFocus={(e) => { e.currentTarget.style.background = 'var(--bg-subtle)'; e.currentTarget.style.borderColor = 'var(--border-default)'; }}
+        onBlur={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; }}
+        placeholder="Report title"
+      />
+
+      {!compact && <div style={_hs8} />}
+
+      {compact && (
+        <button
+          onClick={() => setPaletteOpen((v) => !v)}
+          style={paletteToggleStyle(paletteOpen)}
+          aria-expanded={paletteOpen}
+          title={paletteOpen ? 'Hide the widget palette' : 'Add a widget'}
+        >
+          {paletteOpen ? <TbX size={16} /> : <TbPlus size={16} />}
+        </button>
+      )}
+      {palette}
 
       {/* Utility icons pill group: Refresh + Settings */}
       <div style={utilityGroupStyle}>
@@ -910,83 +1107,37 @@ export default function Toolbar({ reportTitle, onTitleChange, onAddWidget, onSav
         <span>{saving ? 'Saving...' : 'Save'}</span>
       </button>}
 
-      {/* Unsaved-changes prompt before previewing */}
-      {previewPrompt && (
-        <>
-          <div onClick={() => setPreviewPrompt(false)}
-            style={_hs53} />
-          <div style={_hs54}>
-            <div style={_hs55}>
-              You have unsaved changes
-            </div>
-            <div style={_hs56}>
-              The preview opens in a new tab and shows the last saved version of your report. Would you like to save before previewing?
-            </div>
-            <div style={_hs57}>
-              <button
-                onClick={() => setPreviewPrompt(false)}
-                style={_hs58}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => { setPreviewPrompt(false); openPreview(); }}
-                style={_hs59}
-              >
-                Preview without saving
-              </button>
-              <button
-                onClick={async () => {
-                  setPreviewPrompt(false);
-                  await onSave?.();
-                  openPreview();
-                }}
-                style={_hs60}
-              >
-                Save and preview
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Unsaved-changes prompt before rebuilding the cache. The rebuild
-          reads the widget list from the saved DB state to enumerate grains
-          — unsaved widgets would be invisible to the plan and their later
-          queries would silently miss the rollup planner. */}
-      {rebuildPrompt && (
-        <>
-          <div onClick={() => setRebuildPrompt(false)}
-            style={_hs61} />
-          <div style={_hs62}>
-            <div style={_hs63}>
-              You have unsaved changes
-            </div>
-            <div style={_hs64}>
-              <button
-                onClick={() => setRebuildPrompt(false)}
-                style={_hs65}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={async () => {
-                  setRebuildPrompt(false);
-                  await onSave?.();
-                  onRebuildCache?.();
-                }}
-                style={_hs66}
-              >
-                Save and rebuild
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      {prompts}
     </div>
   );
 }
 
+const compactBarStyle = {
+  display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px',
+  backgroundColor: 'var(--bg-panel)', borderBottom: '1px solid var(--border-default)', flexShrink: 0,
+};
+const compactRowStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 };
+const compactIconBtn = (enabled) => ({
+  width: 38, height: 38, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  border: 'none', borderRadius: 10, background: 'var(--bg-subtle)', color: 'var(--text-secondary)',
+  opacity: enabled ? 1 : 0.35, cursor: enabled ? 'pointer' : 'not-allowed',
+});
+const moreBackdrop = { position: 'fixed', inset: 0, zIndex: 199 };
+const moreMenuStyle = {
+  position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 200, width: 250,
+  display: 'flex', flexDirection: 'column', padding: 6,
+  background: 'var(--bg-panel)', border: '1px solid var(--border-default)', borderRadius: 10,
+  boxShadow: '0 8px 24px rgba(0,0,0,0.16)',
+};
+const moreItem = {
+  display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '0 10px',
+  border: 'none', borderRadius: 8, background: 'transparent', cursor: 'pointer',
+  fontSize: 14, color: 'var(--text-primary)', textAlign: 'left',
+};
+const moreTitleLabel = { display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 10px 10px', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)', marginBottom: 4 };
+const moreTitleInput = { padding: '8px 10px', border: '1px solid var(--border-default)', borderRadius: 8, outline: 'none', color: 'var(--text-primary)', background: 'var(--bg-panel)', fontWeight: 600 };
+const moreExportRow = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, padding: '0 10px', fontSize: 14, color: 'var(--text-primary)' };
+const moreNote = { padding: '8px 10px', fontSize: 12, color: 'var(--accent-primary)', fontWeight: 600 };
 const demoBadgeStyle = {
   padding: '7px 14px', fontSize: 13, fontWeight: 600, borderRadius: 8, whiteSpace: 'nowrap',
   background: 'var(--accent-primary-soft)', color: 'var(--accent-primary)',

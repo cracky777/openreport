@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { TbChevronDown } from 'react-icons/tb';
+import { TbChevronDown, TbChevronUp } from 'react-icons/tb';
 import { v4 as uuidv4 } from 'uuid';
 import ReportCanvas from '../components/Canvas/ReportCanvas';
 import Toolbar from '../components/Toolbar/Toolbar';
@@ -45,7 +45,7 @@ import { useDemo } from '../utils/demo';
 import { SLICER_VALUE_LIMIT } from '../utils/slicerLimit';
 
 const _hs0 = { padding: 40, color: 'var(--text-disabled)' };
-const _hs1 = { height: '100vh', display: 'flex', flexDirection: 'column' };
+const _hs1 = { height: 'var(--app-h)', display: 'flex', flexDirection: 'column' };
 const _hs2 = { display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' };
 
 // Wide screens: the wrapper leaves the layout so the two panels stay direct
@@ -83,6 +83,13 @@ const sheetHandleStyle = {
   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
   padding: '6px 12px', borderBottom: '1px solid var(--border-subtle)',
   position: 'sticky', left: 0, flexShrink: 0,
+};
+const sheetReopenBtn = {
+  position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 55,
+  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 18px',
+  borderRadius: 22, border: '1px solid var(--accent-primary-border)',
+  background: 'var(--bg-panel)', color: 'var(--accent-primary-text)',
+  fontSize: 14, fontWeight: 600, cursor: 'pointer', boxShadow: '0 6px 18px rgba(0,0,0,0.18)',
 };
 const sheetCloseBtn = {
   display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -2298,6 +2305,21 @@ export default function Editor({ reportId } = {}) {
           </div>
         </div>
 
+        {/* Folded away, the sheet left no way back: it only rose when the
+            selection changed, so the visual still selected could not bring it
+            up again. This pill does, and with nothing selected it opens on the
+            fields. Not on a tap on the visual: that same select also ends a
+            move, and the sheet would pop up over every visual put down. */}
+        {compact && !sheetOpen && (
+          <button
+            type="button"
+            data-sheet-reopen=""
+            onClick={() => { if (!selectedWidget) setSheetTab('data'); setSheetOpen(true); }}
+            style={sheetReopenBtn}
+          >
+            <TbChevronUp size={16} /> {selectedWidget ? 'Edit visual' : 'Fields'}
+          </button>
+        )}
         {/* Side by side on a desktop (`display: contents` keeps the row exactly
             as it was); a dismissable sheet over the canvas on a phone. */}
         <div data-editor-sheet={compact ? '' : undefined} style={compact ? panelSheetStyle(sheetOpen) : panelsPassthroughStyle}>
