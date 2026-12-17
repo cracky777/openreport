@@ -531,7 +531,7 @@ export function DataModelPanel({ widgetId, widget, onUpdate, onUpdateSilent, onS
             href={`/models/${model.id}${reportId ? `?from=/edit/${reportId}` : ''}`}
             target="_blank"
             rel="noopener noreferrer"
-            title={`${model.name} — open the data model editor in a new tab`}
+            title={`${model.name} — open the data model editor in a new tab${['edit', 'manage'].includes(model.access) ? '' : ' (read only for you)'}`}
             className="btn-hover btn-hover-accent"
             style={modelCardStyle}
           >
@@ -543,7 +543,10 @@ export function DataModelPanel({ widgetId, widget, onUpdate, onUpdateSilent, onS
               </span>
             </span>
             <span style={modelCardAction}>
-              <EditIcon size={ICON_SIZE.chip} /> Edit the model <TbExternalLink size={12} />
+              {/* Who may only read it is not told to edit it. */}
+              {['edit', 'manage'].includes(model.access)
+                ? <><EditIcon size={ICON_SIZE.chip} /> Edit the model</>
+                : 'Open the model'} <TbExternalLink size={12} />
             </span>
           </a>
         ) : (
