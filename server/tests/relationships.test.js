@@ -239,8 +239,65 @@ describe('identifiers shared by two files', () => {
       byName: true,
     }).joins).toEqual([]);
   });
-  test('a shared column that names nothing is no key', () => {
-    expect(detectRelationships({ tables: ['a', 'b'], columns: { a: ['region', 'x'], b: ['date', 'region'] }, byName: true }).joins).toEqual([]);
+  test('a shared column that names nothing joins by its name alone, toward the table listing it first', () => {
+    const found = detectRelationships({ tables: ['a', 'b'], columns: { a: ['region', 'x'], b: ['date', 'region'] }, byName: true });
+    expect(found.joins.map((j) => [j.from_table, j.from_column, j.to_table, j.to_column, j.reason])).toEqual([['b', 'region', 'a', 'region', 'same name']]);
+    expect(found.roles).toEqual({ b: 'fact', a: 'dimension' });
+  });
+});
+
+describe('the same column name, and nothing more', () => {
+  const pairs = (found) => found.joins.map((j) => `${j.from_table}.${j.from_column} → ${j.to_table}.${j.to_column}`);
+  test('a store column in the sales and in the stores list: sales point at the stores', () => {
+    const found = detectRelationships({
+      tables: ['ventes', 'magasins'],
+      columns: { ventes: ['jour', 'store', 'produit_id', 'amount'], magasins: ['store', 'ville'] },
+      byName: true,
+    });
+    expect(pairs(found)).toContain('ventes.store → magasins.store');
+  });
+  test('figures, labels, statuses, flags and times repeated in two tables are no join', () => {
+    const cols = ['amount', 'quantity', 'status', 'name', 'is_active', 'created_at', 'year', 'label_fr'];
+    const found = detectRelationships({ tables: ['a', 'b'], columns: { a: ['k1', ...cols], b: ['k2', ...cols] }, byName: true });
+    expect(found.joins).toEqual([]);
+  });
+  test('a decimal, a date or a boolean cannot hold a key; text and whole numbers can', () => {
+    const columns = { a: ['x', 'y', 'z', 'w'], b: ['x', 'y', 'z', 'w', 'more'] };
+    const types = (t) => ({ x: 'DOUBLE', y: 'DATE', z: 'BOOLEAN', w: t });
+    expect(detectRelationships({ tables: ['a', 'b'], columns, types: { a: types('VARCHAR'), b: types('VARCHAR') }, byName: true }).joins.map((j) => j.from_column)).toEqual(['w']);
+    expect(detectRelationships({ tables: ['a', 'b'], columns, types: { a: types('NUMERIC(10,2)'), b: types('NUMERIC(10,2)') }, byName: true }).joins).toEqual([]);
+  });
+  test('a name in every table that none lists first is an attribute, not a key', () => {
+    const found = detectRelationships({
+      tables: ['a', 'b', 'c'], columns: { a: ['k', 'region'], b: ['m', 'region', 'v'], c: ['n', 'region'] }, byName: true,
+    });
+    expect(found.joins).toEqual([]);
+  });
+  test('two facts sharing a customer: never one pointed at the other', () => {
+    const found = detectRelationships({
+      tables: ['sales', 'returns'], columns: { sales: ['customer', 'amount'], returns: ['customer', 'qty', 'reason'] }, byName: true,
+    });
+    expect(found.joins).toEqual([]);
+    expect(found.skipped.map((s) => s.why).join(' ')).toMatch(/holds figures: a table of facts/);
+  });
+  test('two tables alike in width, nothing saying which lists the values: skipped, and said', () => {
+    const found = detectRelationships({ tables: ['a', 'b'], columns: { a: ['p', 'store'], b: ['q', 'store'] }, byName: true });
+    expect(found.joins).toEqual([]);
+    expect(found.skipped).toEqual([expect.objectContaining({ from_column: 'store', why: expect.stringMatching(/nothing says which one lists its values/) })]);
+  });
+  test('a key found by its name takes the pair before a name shared by chance', () => {
+    const found = detectRelationships({
+      tables: ['orders', 'customers'],
+      columns: { orders: ['order_id', 'customer_id', 'city'], customers: ['id', 'city'] },
+      byName: true,
+    });
+    expect(pairs(found)).toEqual(['orders.customer_id → customers.id']);
+  });
+  test('the roles the author gave decide the side', () => {
+    const found = detectRelationships({
+      tables: ['a', 'b'], columns: { a: ['store', 'x', 'y'], b: ['p', 'store'] }, roles: { a: 'fact', b: 'dimension' }, byName: true,
+    });
+    expect(pairs(found)).toEqual(['a.store → b.store']);
   });
 });
 

@@ -8,7 +8,7 @@
 // (named so, or holding Date, Year and Month) is what every date column of
 // the other tables points at — one calendar per model, shared by its facts.
 
-const { joinTypeMismatch } = require('./joinTypes');
+const { joinTypeMismatch, typeFamily } = require('./joinTypes');
 const { makesLoop, secondPath, joinedPair } = require('./joinChecks');
 
 // Words that make a column a key: id, pk, fk, and the code / number /
@@ -196,6 +196,75 @@ function byNames(tables, columns) {
   return { references, shared };
 }
 
+// ─── The same name, and nothing more ───
+// Asked for (Jonathan): a column of the same name in two tables, even when the
+// name does not read as a key (store, region, product). Many such pairs are
+// no join at all — a measure, a label, a status, a timestamp repeated in every
+// table — so these come last, after the keys and the calendar, and only:
+//   · names that are no figure, text, flag or time (PLAIN_NOT_KEYS);
+//   · columns that could hold a key: text or a whole number, never a decimal,
+//     a date or a boolean, when the database says the type;
+//   · a name shared by two tables, or by more when one of them lists it first
+//     (a dimension's key): repeated everywhere and led by none, it is an
+//     attribute (country in every table);
+//   · with a side to point at: the roles, the table that lists it first, else
+//     the narrower table (a lookup has fewer columns than what refers to it);
+//   · never at a table holding figures (amount, quantity, price…): that is a
+//     table of facts, and pointing at it would repeat its rows (sales and
+//     customer_orders both carry a customer: neither lists the customers).
+// Then the rules every join keeps — one per pair, no loop, no second path.
+const PLAIN_NOT_KEYS = new Set([
+  'amount', 'amt', 'montant', 'qty', 'quantity', 'quantite', 'price', 'prix', 'cost', 'cout', 'total', 'sum', 'somme',
+  'value', 'valeur', 'count', 'nb', 'nombre', 'rate', 'taux', 'percent', 'pct', 'ratio', 'margin', 'marge', 'revenue',
+  'sales', 'discount', 'remise', 'tax', 'tva', 'vat', 'weight', 'poids', 'score', 'rank', 'avg', 'min', 'max',
+  'status', 'statut', 'state', 'etat', 'type', 'flag', 'comment', 'commentaire', 'note', 'notes', 'description', 'desc',
+  'label', 'libelle', 'name', 'nom', 'title', 'titre', 'created', 'updated', 'modified', 'deleted', 'inserted',
+  'timestamp', 'time', 'hour', 'heure', 'year', 'month', 'week', 'quarter', 'annee', 'mois', 'semaine', 'trimestre',
+  'version', 'active', 'enabled', 'url', 'email', 'mail', 'phone', 'tel', 'telephone', 'address', 'adresse', 'street',
+  'rue', 'lat', 'latitude', 'lon', 'lng', 'longitude', 'age', 'size', 'taille', 'color', 'couleur', 'currency', 'devise',
+  'unit', 'unite', 'balance', 'solde', 'debit', 'credit', 'duration', 'duree', 'percentage', 'level', 'niveau',
+]);
+// Figures: a table holding one records facts — never the side a join looks up.
+const FIGURES = new Set(['amount', 'amt', 'montant', 'qty', 'quantity', 'quantite', 'price', 'prix', 'cost', 'cout',
+  'total', 'revenue', 'sales', 'discount', 'remise', 'tax', 'tva', 'vat', 'margin', 'marge', 'balance', 'solde', 'debit', 'credit']);
+const holdsFigures = (cols) => (cols || []).some((c) => words(c).some((w) => FIGURES.has(w)));
+const FLAG_PREFIX = /^(is|has|can|should|was|est|a)$/;
+// A type that never holds a key: a decimal, a float, money, a boolean.
+const NOT_KEY_TYPE = /^(numeric|decimal|real|float|double|money|smallmoney|bignumeric|bool)/i;
+
+function plainColumn(column, type) {
+  const ws = words(column);
+  if (!ws.length || (ws.length === 1 && MARKERS.has(ws[0]))) return false;
+  if (ws.some((w) => PLAIN_NOT_KEYS.has(w)) || FLAG_PREFIX.test(ws[0]) || dateColumn(column)) return false;
+  if (type) {
+    const family = typeFamily(type);
+    if (family === 'date' || NOT_KEY_TYPE.test(String(type).trim())) return false;
+  }
+  return true;
+}
+
+// Pairs of tables sharing a column by name only (keyOf found no key in it).
+function sameNames(tables, columns, types, bases) {
+  const holders = new Map(); // column → tables
+  for (const t of tables) {
+    for (const c of columns[t] || []) {
+      if (keyOf(c, bases) || !plainColumn(c, types[t]?.[c])) continue;
+      if (!holders.has(c)) holders.set(c, []);
+      holders.get(c).push(t);
+    }
+  }
+  const pairs = [];
+  for (const [column, ts] of holders) {
+    if (ts.length < 2) continue;
+    const leaders = ts.filter((t) => (columns[t] || [])[0] === column);
+    if (ts.length > 2 && leaders.length !== 1) continue;
+    if (leaders.length === 1) {
+      for (const t of ts) if (t !== leaders[0]) pairs.push({ a: t, b: leaders[0], column });
+    } else pairs.push({ a: ts[0], b: ts[1], column });
+  }
+  return pairs;
+}
+
 // A table that only receives joins describes things (dimension); one that only
 // points at others records events (fact); one that does both is a dimension of
 // a snowflake. Only for the tables that have no role yet.
@@ -219,9 +288,11 @@ function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [
     .map((k) => join(k.table, k.column, k.refTable, k.refColumn, 'foreign key'));
 
   let found = { references: [], shared: [] };
+  let plain = [];
   if (byName) {
     found = byNames(tables, columns);
     candidates.push(...found.references);
+    plain = sameNames(tables, columns, types, new Set(tables.map(tableBase)));
   }
 
   const inferred = byName ? inferRoles(tables, [...joins, ...candidates], roles) : {};
@@ -241,10 +312,32 @@ function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [
     if (!role(pair[0])) inferred[pair[0]] = 'fact';
     if (!role(pair[1])) inferred[pair[1]] = 'dimension';
   }
+  // The same name only, last: a key found above takes the pair first.
+  const width = (t) => (columns[t] || []).length;
+  const plainSkipped = [];
+  for (const { a, b, column } of plain) {
+    let pair = null;
+    if (role(a) === 'fact' && role(b) !== 'fact') pair = [a, b];
+    else if (role(b) === 'fact' && role(a) !== 'fact') pair = [b, a];
+    else if (role(a) === 'dimension' && role(b) !== 'dimension') pair = [b, a];
+    else if (role(b) === 'dimension' && role(a) !== 'dimension') pair = [a, b];
+    else if (leads(b, column) && !leads(a, column)) pair = [a, b];
+    else if (leads(a, column) && !leads(b, column)) pair = [b, a];
+    else if (width(a) !== width(b)) pair = width(a) > width(b) ? [a, b] : [b, a];
+    if (pair && holdsFigures(columns[pair[1]])) {
+      plainSkipped.push({ ...join(pair[0], column, pair[1], column, 'same name'), why: `${pair[1]} holds figures: a table of facts, not a list to look ${column} up in` });
+      continue;
+    }
+    if (!pair) {
+      plainSkipped.push({ ...join(a, column, b, column, 'same name'), why: 'the same name in both tables, but nothing says which one lists its values' });
+      continue;
+    }
+    candidates.push(join(pair[0], column, pair[1], column, 'same name'));
+  }
 
   const current = [...joins];
   const added = [];
-  const skipped = [];
+  const skipped = [...plainSkipped];
   for (const cand of candidates) {
     const skip = (why) => skipped.push({ ...cand, why });
     if (cand.from_table === cand.to_table) continue;
@@ -259,6 +352,11 @@ function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [
     if (secondPath([...current, cand])) { skip('it would open a second path between two tables'); continue; }
     current.push(cand);
     added.push(cand);
+    // A table joined by its name only gets the role its side gives it.
+    if (cand.reason === 'same name') {
+      if (!role(cand.from_table)) inferred[cand.from_table] = 'fact';
+      if (!role(cand.to_table)) inferred[cand.to_table] = 'dimension';
+    }
   }
 
   // Roles are only proposed for the tables the added joins actually touch.
@@ -267,4 +365,4 @@ function detectRelationships({ tables, columns = {}, foreignKeys = [], joins = [
   return { joins: added, roles: proposedRoles, skipped };
 }
 
-module.exports = { detectRelationships, calendarTableOf, tableBase, keyOf };
+module.exports = { detectRelationships, calendarTableOf, tableBase, keyOf, plainColumn };
