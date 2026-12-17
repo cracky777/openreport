@@ -21,6 +21,10 @@ function when(at) {
  */
 export default function ConversationHistory({ history, btnStyle, size = 16 }) {
   const [open, setOpen] = useState(false);
+  // Where the menu stands on screen. Hung under the button inside the panel,
+  // a narrow assistant panel (the report editor's) cut its left half off: it
+  // is placed in the window instead, kept inside it.
+  const [place, setPlace] = useState(null);
   const boxRef = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -32,14 +36,25 @@ export default function ConversationHistory({ history, btnStyle, size = 16 }) {
   }, [open]);
   if (!history?.enabled) return null;
 
-  const toggle = () => { if (!open) history.refresh(); setOpen((v) => !v); };
+  const toggle = () => {
+    if (!open) {
+      history.refresh();
+      const r = boxRef.current?.getBoundingClientRect();
+      if (r) {
+        const width = Math.min(MENU_WIDTH, window.innerWidth - 2 * MARGIN);
+        const left = Math.max(MARGIN, Math.min(r.right - width, window.innerWidth - width - MARGIN));
+        setPlace({ top: r.bottom + 6, left, width });
+      }
+    }
+    setOpen((v) => !v);
+  };
   return (
     <span ref={boxRef} style={{ position: 'relative', display: 'inline-flex' }}>
       <button type="button" style={btnStyle} onClick={toggle} title="Conversation history" aria-label="Conversation history" aria-expanded={open}>
         <TbHistory size={size} />
       </button>
       {open && (
-        <div role="menu" style={menuStyle}>
+        <div role="menu" style={place ? { ...menuStyle, ...fixedAt(place) } : menuStyle}>
           <div style={headStyle}>
             <span>Your conversations</span>
             <button type="button" style={newBtn} onClick={() => { history.startNew(); setOpen(false); }}><TbPlus size={13} /> New</button>
@@ -71,8 +86,11 @@ export default function ConversationHistory({ history, btnStyle, size = 16 }) {
   );
 }
 
+const MENU_WIDTH = 320;
+const MARGIN = 8;
+const fixedAt = ({ top, left, width }) => ({ position: 'fixed', top, left, right: 'auto', width, maxWidth: 'none' });
 const menuStyle = {
-  position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 400, width: 320, maxWidth: '80vw',
+  position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 400, width: MENU_WIDTH, maxWidth: '80vw',
   display: 'flex', flexDirection: 'column', borderRadius: 12, border: '1px solid var(--border-default)',
   background: 'var(--bg-panel)', boxShadow: 'var(--shadow-lg)', overflow: 'hidden', textAlign: 'left',
 };
