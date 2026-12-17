@@ -4,6 +4,32 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.8.1 — 2026-12-17
+
+- **The report assistant groups and bands values.** It can define a dimension
+  that puts values into named groups (countries into zones) or cuts a measure
+  into bands, next to the measures it already defined; asked for a measure
+  alone, it defines it without adding a page.
+- **What the assistant defines on a report is shown to all its readers**,
+  including people who may build on the model but not edit it: the server
+  compiles those fields again from their arguments instead of trusting saved
+  SQL. Its card previews the visual with the fields it defines.
+- **SQL tables stay within their connection.** A SQL table reads only the
+  connection's own data: the BigQuery dataset, or the database for the other
+  connectors. A query reading another project, dataset or database is refused
+  and the table it names is shown. When a model picks its tables, SQL tables
+  carry a SQL badge.
+- **Model editor.** Unticking a table also removes its joins, its fields and
+  its row-level security. Detect relationships no longer proposes a join
+  between a number column and a text column. Hovering a join shows what it
+  links, and a dashed join says why.
+- **Multi-source models on BigQuery.** A table with `NUMERIC` or `BIGNUMERIC`
+  columns made the copy fail, and with it every visual of the model; such
+  values are now copied as numbers.
+- **Fixes.** Report-change cards apply again, and rename the report when they
+  say so. The add-a-file card is offered on models that read a database. A
+  model you may only read is offered with "Open the model".
+
 ## 0.8.0 — 2026-12-16
 
 - **One model on several sources.** A data model can combine a database with
