@@ -372,9 +372,9 @@ function widgetsToolFor({ library = [], withLayout = true, hasDate = true, asset
   // Let's Talk's and Ask's.
   // The report editor may save a measure asked for itself: no visual then.
   const widgetsParam = measuresAlone
-    ? { ...PROPOSE_WIDGETS.parameters.properties.widgets, items, minItems: 0, description: 'The visuals to add. Empty when the user asked only for a measure: `measures` alone, the card saves it.' }
+    ? { ...PROPOSE_WIDGETS.parameters.properties.widgets, items, minItems: 0, description: 'The visuals to add. Empty when the user asked only for a measure or a dimension: `measures` or `dimensions` alone, the card saves it.' }
     : { ...PROPOSE_WIDGETS.parameters.properties.widgets, items };
-  const top = { ...PROPOSE_WIDGETS.parameters.properties, widgets: widgetsParam, ...(measures ? { measures: MEASURES_PARAM } : {}), ...(remember ? { remember: REMEMBER_PARAM } : {}), ...(talk ? { answer: ANSWER_PARAM } : {}) };
+  const top = { ...PROPOSE_WIDGETS.parameters.properties, widgets: widgetsParam, ...(measures ? { measures: MEASURES_PARAM } : {}), ...(measuresAlone ? { dimensions: DIMENSIONS_PARAM } : {}), ...(remember ? { remember: REMEMBER_PARAM } : {}), ...(talk ? { answer: ANSWER_PARAM } : {}) };
   return { ...PROPOSE_WIDGETS, parameters: { ...PROPOSE_WIDGETS.parameters, properties: top } };
 }
 
@@ -401,6 +401,34 @@ const MEASURES_PARAM = {
       description: { type: 'string', description: 'One sentence: what it means' },
     },
     required: ['label', 'kind'],
+  },
+};
+
+// Dimensions the assistant defines in a closed form (utils/ai/reportDimensions.js),
+// beside a report: saved on the model, never SQL of its own.
+const DIMENSIONS_PARAM = {
+  type: 'array', maxItems: 6,
+  description: 'Dimensions the report needs and the schema lacks, made from ONE field of the schema and saved with the model: its values put into groups (countries into regions, products into families, statuses into open / closed: kind groups) or a number cut into bands (order amounts into size bands, ages into age groups, delays into on time / late: kind bands). Define what the request asks for here, in this call. Use them in the visuals by the name the card will give them: _calcdim.<label in lowercase, words joined by _> ("Tranche de montant" → _calcdim.tranche_de_montant). Band labels sort as text: start them with what puts them in order when it matters ("1. Under 100", "2. 100 to 500"…).',
+  items: {
+    type: 'object',
+    properties: {
+      label: { type: 'string', description: 'The dimension\'s name, in the user\'s language' },
+      kind: { type: 'string', enum: ['groups', 'bands'] },
+      from: { type: 'string', description: 'groups: a dimension of the schema, by its exact name · bands: a numeric dimension, or a measure summing a column (each row\'s value is cut, never the total)' },
+      groups: {
+        type: 'array', maxItems: 20,
+        description: 'groups: each group, its label and the values of `from` it takes, written exactly as the data holds them (query the cached data first when unsure)',
+        items: { type: 'object', properties: { label: { type: 'string' }, values: { type: 'array', maxItems: 200, items: { type: 'string' } } }, required: ['label', 'values'] },
+      },
+      bounds: {
+        type: 'array', maxItems: 20,
+        description: 'bands: in ascending order; a row goes to the first band whose `below` its value is under',
+        items: { type: 'object', properties: { below: { type: 'number' }, label: { type: 'string' } }, required: ['below', 'label'] },
+      },
+      other: { type: 'string', description: 'groups: the label of the values in no group (left out: they keep their own value) · bands: the label at or above the last bound' },
+      description: { type: 'string', description: 'One sentence: what it groups, for whoever reads the model' },
+    },
+    required: ['label', 'kind', 'from'],
   },
 };
 
@@ -496,6 +524,7 @@ function reportChangesToolFor(opts = {}) {
         reading,
         summary: { type: 'string', description: 'One or two sentences in the user\'s language: what changes and why' },
         measures: MEASURES_PARAM,
+        dimensions: DIMENSIONS_PARAM,
         title: { type: 'string', description: 'A new name for the report, when asked' },
         pages: {
           type: 'array', minItems: 0, maxItems: 8,

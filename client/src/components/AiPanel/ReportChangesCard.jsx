@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TbLayoutDashboard, TbCheck, TbPlus, TbMinus, TbReplace, TbArrowsMove, TbFilePlus, TbFileMinus, TbPencil, TbMathFunction, TbLink } from 'react-icons/tb';
+import { TbLayoutDashboard, TbCheck, TbPlus, TbMinus, TbReplace, TbArrowsMove, TbFilePlus, TbFileMinus, TbPencil, TbMathFunction, TbLink, TbCategory } from 'react-icons/tb';
 import { cardStyle, rowStyle, iconStyle, titleStyle, subStyle, actionsStyle, applyBtn, quietBtn, doneStyle } from './actionCardStyles';
 import { measureLine, visualName } from '../../utils/proposedMeasures';
 import { syncDecisionLine } from '../../utils/syncedSlicers';
@@ -71,6 +71,12 @@ export default function ReportChangesCard({ proposal, widgets, onApply, onOutcom
           <div style={pageStyle}>
             <span style={pageNameStyle}>Measures saved with the model</span>
             {proposal.measures.map((m, j) => <span key={j} style={lineStyle}><TbMathFunction size={12} /> <span>{measureLine(m)}</span></span>)}
+          </div>
+        ) : null}
+        {(proposal.dimensions || []).length ? (
+          <div style={pageStyle}>
+            <span style={pageNameStyle}>Dimensions saved with the model</span>
+            {proposal.dimensions.map((d, j) => <span key={j} style={lineStyle}><TbCategory size={12} /> <span>{d.label || d.name}{d.description ? ` — ${d.description}` : ''}</span></span>)}
           </div>
         ) : null}
         {(proposal.filterSync || []).length ? (

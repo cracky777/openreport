@@ -1478,31 +1478,48 @@ export default function Editor({ reportId } = {}) {
         .filter((m) => m.redefines || !(effectiveModel?.measures || []).some((x) => x.name === m.name))
         .map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'redefines')))
       : [];
-    if (defined.length) {
-      const replaced = (list) => (list || []).filter((m) => !defined.some((x) => x.name === m.name));
+    // Dimensions the card defines (groups, bands): on the model only — the
+    // server checked this user may write it; a report's own SQL would show to
+    // no reader.
+    const canWrite = model?.access === 'edit' || model?.access === 'manage';
+    const dims = canWrite && Array.isArray(proposal.dimensions)
+      ? proposal.dimensions.filter((d) => !(effectiveModel?.dimensions || []).some((x) => x.name === d.name))
+      : [];
+    if (defined.length || dims.length) {
+      const replaced = (list, by) => (list || []).filter((m) => !by.some((x) => x.name === m.name));
       try {
-        if (model?.access === 'edit' || model?.access === 'manage') {
+        if (canWrite) {
           const saved = (await api.get(`/models/${model.id}`)).data.model;
-          await api.put(`/models/${model.id}`, { measures: [...replaced(saved.measures), ...defined] });
+          await api.put(`/models/${model.id}`, {
+            ...(defined.length ? { measures: [...replaced(saved.measures, defined), ...defined] } : {}),
+            ...(dims.length ? { dimensions: [...replaced(saved.dimensions, dims), ...dims] } : {}),
+          });
           const after = (await api.get(`/models/${model.id}`)).data.model;
           setModel(after);
         } else {
-          setSettings((s) => ({ ...s, extraMeasures: [...replaced(s?.extraMeasures), ...defined] }));
+          setSettings((s) => ({ ...s, extraMeasures: [...replaced(s?.extraMeasures, defined), ...defined] }));
         }
       } catch (err) {
-        toast(err.response?.data?.error || 'Could not save the measures this card defines');
+        toast(err.response?.data?.error || 'Could not save the fields this card defines');
         return null;
       }
     }
-    // A measure asked for itself: the card only saves it. Widgets cards
-    // only: a reportChanges card carries pages, never widgets.
+    const savedWhat = [
+      defined.length && `${defined.length} measure${defined.length > 1 ? 's' : ''}`,
+      dims.length && `${dims.length} dimension${dims.length > 1 ? 's' : ''}`,
+    ].filter(Boolean).join(' and ');
+    // A measure or a dimension asked for itself: the card only saves it.
+    // Widgets cards only: a reportChanges card carries pages, never widgets.
     if (proposal.kind === 'widgets' && !(proposal.widgets || []).length) {
-      if (!defined.length) return { note: 'Already in the model: nothing to add' };
-      const where = model?.access === 'edit' || model?.access === 'manage' ? 'the model' : 'this report';
-      return { note: `${defined.length} measure${defined.length > 1 ? 's' : ''} saved on ${where} — in the Data panel` };
+      if (!savedWhat) return { note: 'Already in the model: nothing to add' };
+      return { note: `${savedWhat} saved on ${canWrite ? 'the model' : 'this report'} — in the Data panel` };
     }
-    const withDefined = defined.length
-      ? { ...effectiveModel, measures: [...(effectiveModel?.measures || []).filter((m) => !defined.some((x) => x.name === m.name)), ...defined] }
+    const withDefined = defined.length || dims.length
+      ? {
+        ...effectiveModel,
+        measures: [...(effectiveModel?.measures || []).filter((m) => !defined.some((x) => x.name === m.name)), ...defined],
+        dimensions: [...(effectiveModel?.dimensions || []).filter((d) => !dims.some((x) => x.name === d.name)), ...dims],
+      }
       : effectiveModel;
     if (proposal.kind === 'reportChanges') {
       // A visual changed in place (a table turned into a pivot table), others
@@ -1517,7 +1534,7 @@ export default function Editor({ reportId } = {}) {
       if (result.error) { toast(result.error); return null; }
       // A new name for the report, as the studio applies it: saved with Save.
       const renamed = typeof proposal.title === 'string' && proposal.title.trim() && proposal.title.trim() !== title ? proposal.title.trim() : null;
-      if (!result.applied && !defined.length && !renamed) { toast('None of these changes fits the report any more'); return null; }
+      if (!result.applied && !savedWhat && !renamed) { toast('None of these changes fits the report any more'); return null; }
       const kept = new Set(result.pages.map((p) => p.id));
       for (const id of Object.keys(pagesDataRef.current)) if (!kept.has(id)) delete pagesDataRef.current[id];
       for (const p of result.pages) if (p.id !== here) pagesDataRef.current[p.id] = { layout: p.layout || [], widgets: p.widgets || {} };
@@ -1548,7 +1565,7 @@ export default function Editor({ reportId } = {}) {
     setLayoutAndWidgets(result.layout, result.widgets);
     // Formats for the measures the model leaves bare, under the report's own.
     if (proposal.measureOverrides && Object.keys(proposal.measureOverrides).length) setSettings((s) => withMeasureFormats(s, proposal));
-    return { note: defined.length ? `Added to the page with ${defined.length} new measure${defined.length > 1 ? 's' : ''} — Ctrl+Z takes the visuals off, the measures stay` : 'Added to the page — Ctrl+Z to undo' };
+    return { note: savedWhat ? `Added to the page; ${savedWhat} saved on ${canWrite ? 'the model' : 'this report'} — Ctrl+Z takes the visuals off, the saved fields stay` : 'Added to the page — Ctrl+Z to undo' };
   }, [effectiveModel, model, setLayoutAndWidgets, report?.workspace_id, title, pages, currentPageIdx, history]);
 
   // ── Frame-merge of adjacent visuals ─────────────────────────────────

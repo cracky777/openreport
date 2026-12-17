@@ -319,19 +319,28 @@ function Studio({ id }) {
         ? proposal.measures.filter((m) => m.redefines || !effectiveModel.measures.some((x) => x.name === m.name))
           .map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'redefines')))
         : [];
-      const others = (list) => (list || []).filter((m) => !measures.some((x) => x.name === m.name));
-      if (!measures.length) return { settings, measures };
-      if (model?.access === 'edit' || model?.access === 'manage') {
+      const canWrite = model?.access === 'edit' || model?.access === 'manage';
+      // Dimensions (groups, bands): on the model only — the server checked
+      // this user may write it; a report's own SQL would show to no reader.
+      const dimensions = canWrite && Array.isArray(proposal.dimensions)
+        ? proposal.dimensions.filter((d) => !effectiveModel.dimensions.some((x) => x.name === d.name))
+        : [];
+      const others = (list, by = measures) => (list || []).filter((m) => !by.some((x) => x.name === m.name));
+      if (!measures.length && !dimensions.length) return { settings, measures, dimensions };
+      if (canWrite) {
         // On the model as saved now: the model assistant may have written since this copy was read.
-        let current = model.measures || [];
-        try { current = (await api.get(`/models/${doc.model_id}`)).data.model.measures || current; } catch { /* unreadable now: the copy in hand */ }
-        const saved = (await api.put(`/models/${doc.model_id}`, { measures: [...current.filter((m) => !measures.some((x) => x.name === m.name)), ...measures] })).data.model;
+        let current = model;
+        try { current = (await api.get(`/models/${doc.model_id}`)).data.model || current; } catch { /* unreadable now: the copy in hand */ }
+        const saved = (await api.put(`/models/${doc.model_id}`, {
+          ...(measures.length ? { measures: [...others(current.measures), ...measures] } : {}),
+          ...(dimensions.length ? { dimensions: [...others(current.dimensions, dimensions), ...dimensions] } : {}),
+        })).data.model;
         // The row written, but still with the rights the GET computed: without
         // `access` the next card's measures went to the report instead of the model.
-        setModel({ ...model, ...(saved || {}), access: model.access, measures: [...others(model.measures), ...measures] });
-        return { settings, measures };
+        setModel({ ...model, ...(saved || {}), access: model.access, measures: [...others(model.measures), ...measures], dimensions: [...others(model.dimensions, dimensions), ...dimensions] });
+        return { settings, measures, dimensions };
       }
-      return { settings: { ...settings, extraMeasures: [...others(settings?.extraMeasures), ...measures] }, measures };
+      return { settings: { ...settings, extraMeasures: [...others(settings?.extraMeasures), ...measures] }, measures, dimensions };
     };
     try {
       if (proposal.kind === 'report') {
@@ -358,13 +367,17 @@ function Studio({ id }) {
       }
       if (proposal.kind === 'reportChanges') {
         // The report as a whole: pages added, visuals replaced, removed, laid out again — one undo step.
-        const { settings, measures } = await keepMeasures(doc.settings);
-        const withNew = measures.length ? { ...effectiveModel, measures: [...effectiveModel.measures.filter((m) => !measures.some((x) => x.name === m.name)), ...measures] } : effectiveModel;
+        const { settings, measures, dimensions } = await keepMeasures(doc.settings);
+        const withNew = measures.length || dimensions.length ? {
+          ...effectiveModel,
+          measures: [...effectiveModel.measures.filter((m) => !measures.some((x) => x.name === m.name)), ...measures],
+          dimensions: [...effectiveModel.dimensions.filter((d) => !dimensions.some((x) => x.name === d.name)), ...dimensions],
+        } : effectiveModel;
         const result = applyReportChanges(proposal, { pages: pagesOf(doc), currentIdx: idx, pageWidth: state.pageWidth, pageHeight: state.pageHeight, effectiveModel: withNew, widgetTypes: WIDGET_TYPES, title: doc.title });
         if (result.error) { toast(result.error); return null; }
         const title = proposal.title && proposal.title !== doc.title ? proposal.title : null;
         if (title) givenTitleRef.current = title;
-        if (!result.applied && !measures.length && !title) { toast('None of these changes fits the report any more'); return null; }
+        if (!result.applied && !measures.length && !dimensions.length && !title) { toast('None of these changes fits the report any more'); return null; }
         const list = result.pages;
         const pageHeight = Math.max(state.pageHeight, Number(proposal.pageHeight) || 0);
         change({ ...doc, ...(title ? { title } : {}), layout: list[0].layout, widgets: list[0].widgets, settings: withMeasureFormats({ ...settings, pages: list, pageHeight }, proposal) });

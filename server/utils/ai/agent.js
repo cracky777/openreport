@@ -21,6 +21,7 @@ const { formatOverrides, colorWidgets } = require('./dress');
 const { swatchesOf, talkColorsOf } = require('./talkTheme');
 const { validateReportChanges } = require('./reportChanges');
 const { validateMeasures } = require('./reportMeasures');
+const { validateDimensions, withDefined } = require('./reportDimensions');
 const { validateRemember } = require('./remember');
 const { layoutIssues } = require('./layoutIssues');
 const { checkSync, reportDecisions, syncConfirmed, syncQuestionError, filterDim } = require('./filterSync');
@@ -139,18 +140,20 @@ const PROPOSERS = {
     // visuals need here. Their closed arguments travel too: the route that adds
     // a visual to a report compiles them again, never trusting a compiled one.
     const measured = (givenCtx.mode === 'ask' || givenCtx.widgetMeasures) && Array.isArray(args && args.measures) ? validateMeasures(args.measures, givenCtx) : { measures: [], errors: [] };
-    const ctx = measured.measures.length ? { ...givenCtx, effective: { ...givenCtx.effective, measures: [...givenCtx.effective.measures, ...measured.measures] } } : givenCtx;
-    // In the report editor a measure may be asked for itself, with no
-    // visual: the card then only saves it ("create a margin measure" was
-    // sent to the model assistant, or refused).
-    const measuresOnly = givenCtx.widgetMeasures && givenCtx.mode !== 'ask' && measured.measures.length > 0
+    // Beside a report, the dimensions too (groups, bands): saved on the model.
+    const dimmed = givenCtx.widgetMeasures && givenCtx.mode !== 'ask' && Array.isArray(args && args.dimensions) ? validateDimensions(args.dimensions, givenCtx) : { dimensions: [], errors: [] };
+    const ctx = withDefined(givenCtx, measured.measures, dimmed.dimensions);
+    // In the report editor a measure or a dimension may be asked for itself,
+    // with no visual: the card then only saves it ("create a margin measure"
+    // was sent to the model assistant, or refused).
+    const measuresOnly = givenCtx.widgetMeasures && givenCtx.mode !== 'ask' && (measured.measures.length > 0 || dimmed.dimensions.length > 0)
       && !(args && Array.isArray(args.widgets) && args.widgets.length);
     const checked = measuresOnly ? { widgets: [], accepted: [], errors: [], warnings: [] } : validateWidgetsProposal(args, ctx);
     // Let's Talk: which part of the answer each visual follows, carried on the
     // widget through layout and colors (layoutNew rebuilds the list in its own order).
     const parts = givenCtx.talk ? answerParts(args && args.answer) : null;
     if (parts) checked.widgets.forEach((w, k) => { w[PART] = parts.partOf(checked.accepted[k]); });
-    const errors = [...measured.errors, ...checked.errors];
+    const errors = [...measured.errors, ...dimmed.errors, ...checked.errors];
     // What it understood travels on the card for the user to read and
     // correct; a wrong id there is dropped, never a reason to withhold visuals.
     const read = validateUnderstood(args, ctx);
@@ -164,12 +167,18 @@ const PROPOSERS = {
     // Formats for the measures the model leaves bare, merged into the
     // report's settings by whoever applies the card (dress.js).
     const measureOverrides = formatOverrides(widgets, ctx.effective);
-    const measures = measured.measures.length ? { measures: measured.measures, ...(measured.errors.length ? {} : { measureArgs: args.measures }) } : {};
+    const measures = {
+      ...(measured.measures.length ? { measures: measured.measures, ...(measured.errors.length ? {} : { measureArgs: args.measures }) } : {}),
+      ...(dimmed.dimensions.length ? { dimensions: dimmed.dimensions } : {}),
+    };
     // What the user taught about the fields (remember.js): a strip on the card, applied by their click.
     const learned = givenCtx.mode === 'ask' && Array.isArray(args && args.remember) ? validateRemember(args.remember, givenCtx.effective) : { items: [], errors: [] };
     warnings.push(...learned.errors);
     const answer = parts ? parts.place(widgets) : null;
-    if (measuresOnly) return { payload: measured.errors.length ? null : { kind: 'widgets', widgets: [], measureOverrides: {}, ...measures }, errors: measured.errors, warnings };
+    if (measuresOnly) {
+      const failed = [...measured.errors, ...dimmed.errors];
+      return { payload: failed.length ? null : { kind: 'widgets', widgets: [], measureOverrides: {}, ...measures }, errors: failed, warnings };
+    }
     return { payload: widgets.length ? { kind: 'widgets', widgets, ...(answer ? { answer } : {}), measureOverrides, pageHeight: pageHeightOf(widgets, ctx.page), ...measures, ...(read.understood ? { understood: read.understood } : {}), ...(learned.items.length ? { remember: learned.items } : {}), ...colorsTag(ctx) } : null, errors, warnings };
   },
   ask_user(args, ctx) {

@@ -12,6 +12,7 @@ const { validateWidgetsProposal } = require('./validateProposal');
 const { arrange, layoutNew, insertWidgets, pageHeightOf, fillPage, floorOf, MARGIN, COMPOSITIONS } = require('./arrangeLayout');
 const { colorWidgets, formatOverrides } = require('./dress');
 const { validateMeasures } = require('./reportMeasures');
+const { validateDimensions, withDefined } = require('./reportDimensions');
 const { checkSync, filterDim } = require('./filterSync');
 
 const MAX_PAGES_TOUCHED = 8;
@@ -149,12 +150,14 @@ function validateReportChanges(args, givenCtx) {
   const errors = [];
   const warnings = [];
   const pages = [];
-  // Measures first: the visuals below may use them.
+  // Measures and dimensions first: the visuals below may use them.
   const measured = validateMeasures(a.measures, givenCtx);
-  errors.push(...measured.errors);
-  const ctx = measured.measures.length ? { ...givenCtx, effective: { ...givenCtx.effective, measures: [...givenCtx.effective.measures, ...measured.measures] } } : givenCtx;
+  const dimmed = validateDimensions(a.dimensions, givenCtx);
+  errors.push(...measured.errors, ...dimmed.errors);
+  const ctx = withDefined(givenCtx, measured.measures, dimmed.dimensions);
+  const defines = measured.measures.length > 0 || dimmed.dimensions.length > 0;
   const title = typeof a.title === 'string' && a.title.trim() ? a.title.trim().slice(0, 120) : null;
-  if (!entries.length && !measured.measures.length && !title) errors.push('pages: nothing to change — one page at least, p1 for the page shown or "new"');
+  if (!entries.length && !defines && !title) errors.push('pages: nothing to change — one page at least, p1 for the page shown or "new"');
   const theme = { theme: ctx.pageContext.theme, effective: ctx.effective };
   const dateDims = dateDimsOf(ctx.effective);
   const inner = ctx.page.width - 2 * MARGIN;
@@ -346,9 +349,9 @@ function validateReportChanges(args, givenCtx) {
   const pageHeight = Math.max(ctx.page.height, ...pages.map((p) => pageHeightOf([...p.add, ...p.moves.map((m) => ({ layout: m }))], ctx.page)));
   // A page the app composed (new, or emptied and refilled) leaves no empty band under its visuals.
   for (const p of composed) p.add = fillPage(p.add, pageHeight, ctx.page.width);
-  if (!pages.length && !measured.measures.length && !title) return { payload: null, errors, warnings, notes: sync.notes, syncIssue: null };
+  if (!pages.length && !defines && !title) return { payload: null, errors, warnings, notes: sync.notes, syncIssue: null };
   return {
-    payload: { kind: 'reportChanges', summary: text(a.summary, 500), pages, measures: measured.measures, ...(title ? { title } : {}), ...(sync.filterSync.length ? { filterSync: sync.filterSync } : {}), measureOverrides: formatOverrides(widgets, ctx.effective), pageHeight },
+    payload: { kind: 'reportChanges', summary: text(a.summary, 500), pages, measures: measured.measures, ...(dimmed.dimensions.length ? { dimensions: dimmed.dimensions } : {}), ...(title ? { title } : {}), ...(sync.filterSync.length ? { filterSync: sync.filterSync } : {}), measureOverrides: formatOverrides(widgets, ctx.effective), pageHeight },
     errors,
     warnings,
     notes: sync.notes,

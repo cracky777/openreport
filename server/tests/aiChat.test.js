@@ -130,6 +130,25 @@ describe('POST /api/ai/reports/:id/chat', () => {
     expect(res.body.proposals[0].measures.map((m) => m.name)).toEqual(['_calc.double']);
   });
 
+  // A dimension made from a field went back and forth between this assistant
+  // and the model assistant: here it groups values or cuts a number into
+  // bands, compiled by the server, and the card saves it on the model.
+  test('the report editor\'s assistant creates a dimension asked for itself, saved on the model', async () => {
+    providers.chat.mockResolvedValueOnce(call('propose_widgets', {
+      dimensions: [{ label: 'Size', kind: 'bands', from: 'items.amt_sum', bounds: [{ below: 10, label: 'Small' }], other: 'Large' }],
+      widgets: [],
+    }));
+    const res = await chat(owner);
+    expect(res.status).toBe(200);
+    const { system, tools } = providers.chat.mock.calls[0][0];
+    expect(Object.keys(tools.find((t) => t.name === 'propose_widgets').parameters.properties)).toContain('dimensions');
+    expect(Object.keys(tools.find((t) => t.name === 'propose_report_changes').parameters.properties)).toContain('dimensions');
+    expect(system).toContain('cuts a number into bands (order amounts into size bands, ages into age groups) is YOURS');
+    const [card] = res.body.proposals;
+    expect(card).toMatchObject({ kind: 'widgets', widgets: [], dimensions: [{ name: '_calcdim.size', label: 'Size', table: 'items', type: 'string' }] });
+    expect(card.dimensions[0].expression).toBe(`CASE WHEN "items"."amt" IS NULL THEN NULL WHEN "items"."amt" < 10 THEN 'Small' ELSE 'Large' END`);
+  });
+
   // What the model read comes back to the client, which replays it in the
   // next turns: "among these" can then name them.
   test('cache reads come back with the answer, a miss explains the rule', async () => {
