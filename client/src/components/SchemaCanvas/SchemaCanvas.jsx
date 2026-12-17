@@ -33,6 +33,7 @@ const _hs7 = { cursor: 'pointer' };
 const _hs8 = { pointerEvents: 'none' };
 const _hs9 = { cursor: 'pointer' };
 const _hs10 = { pointerEvents: 'none' };
+const _hsHelp = { cursor: 'help' };
 const _hs11 = { cursor: 'move' };
 const _hs12 = { pointerEvents: 'none' };
 const _hs13 = { pointerEvents: 'none' };
@@ -584,6 +585,11 @@ export default function SchemaCanvas({
               const color = isManyToMany ? '#dc2626' : isOneToOne ? '#0891b2' : '#7c3aed';
               // Columns of different kinds: dashed amber, the reason on hover.
               const mismatch = joinTypeMismatch(columnType(join.from_table, join.from_column), columnType(join.to_table, join.to_column));
+              const mismatchText = mismatch
+                && `Types do not match: ${join.from_table}.${join.from_column} is ${mismatch.from}, ${join.to_table}.${join.to_column} is ${mismatch.to}. Most databases cannot compare them: link the key columns, or cast one of them in a SQL table.`;
+              // The badge sits on the curve between the start and the delete button.
+              const warnX = bezierAt(from.x, c1x, c2x, to.x, 0.3);
+              const warnY = bezierAt(from.y, c1y, c2y, to.y, 0.3);
 
               // Anchor the cardinality markers along the curve, just inside
               // each table edge: t=0.08 from start, t=0.92 from end (close
@@ -614,9 +620,22 @@ export default function SchemaCanvas({
                     d={pathD}
                     fill="none" stroke={mismatch ? '#d97706' : color} strokeWidth={2}
                     strokeDasharray={mismatch ? '6 4' : undefined}
-                  >
-                    {mismatch && <title>{`Types do not match: ${mismatch.from} ↔ ${mismatch.to}. Most databases cannot compare them.`}</title>}
-                  </path>
+                  />
+                  {mismatch && (
+                    // A 2 px dashed line is hit only on its dashes: an
+                    // invisible wide twin carries the explanation, and a
+                    // badge says there is one to read.
+                    <>
+                      <path d={pathD} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" style={_hsHelp}>
+                        <title>{mismatchText}</title>
+                      </path>
+                      <g style={_hsHelp} data-join-mismatch="">
+                        <title>{mismatchText}</title>
+                        <circle cx={warnX} cy={warnY} r={9} fill="#fff7ed" stroke="#d97706" strokeWidth={2} />
+                        <text x={warnX} y={warnY + 4} textAnchor="middle" fontSize={12} fill="#d97706" fontWeight={800} style={_hs10}>!</text>
+                      </g>
+                    </>
+                  )}
                   {renderMarker(fromMarkerX, fromMarkerY, cardinality.from, 'from')}
                   {renderMarker(toMarkerX, toMarkerY, cardinality.to, 'to')}
                   {/* Delete button — kept at the curve apex */}
