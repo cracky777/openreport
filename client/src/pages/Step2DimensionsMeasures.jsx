@@ -196,7 +196,7 @@ export default function Step2DimensionsMeasures({
               No dimensions yet. Go to "Schema & Joins" and click D next to columns, or add a SQL dimension above.
             </p>
           ) : dimensions.length === 0 ? null : (
-            <table style={tableStyleCSS}>
+            <table className="stack-table" style={tableStyleCSS}>
               <thead>
                 <tr>
                   <th style={thStyle}>Table</th>
@@ -211,15 +211,15 @@ export default function Step2DimensionsMeasures({
                   const broken = brokenRefByKey.get(`dimension\u0000${d.name}`);
                   return (
                   <tr key={d.name} style={broken ? { background: 'var(--state-warning-soft)' } : undefined} title={broken ? (broken.issue === 'missing_table' ? `Table "${broken.table}" not found` : broken.issue === 'missing_column' ? `Column "${broken.column}" missing in "${broken.table}"` : broken.issue) : undefined}>
-                    <td style={tdStyle}>{broken && <span style={_hs47}>⚠️</span>}{d.table}{d.expression && <> <span style={_hs55}>SQL</span></>}</td>
-                    <td style={tdStyle} title={d.expression || ''}>
+                    <td data-label="Table" style={tdStyle}>{broken && <span style={_hs47}>⚠️</span>}{d.table}{d.expression && <> <span style={_hs55}>SQL</span></>}</td>
+                    <td data-label="Column" style={tdStyle} title={d.expression || ''}>
                       {d.expression ? (
                         <span style={_hs56}>
                           {d.expression.length > 30 ? d.expression.substring(0, 30) + '...' : d.expression}
                         </span>
                       ) : d.column}
                     </td>
-                    <td style={tdStyle}>
+                    <td data-label="Type" style={tdStyle}>
                       {d.expression ? (
                         // A calculated dimension declares its own type; there is
                         // no column to sample or to override.
@@ -322,7 +322,7 @@ export default function Step2DimensionsMeasures({
                         );
                       })()}
                     </td>
-                    <td style={tdStyle}>
+                    <td data-label="Label" style={tdStyle}>
                       <input
                         style={editableInputStyle}
                         value={d.label}
@@ -330,7 +330,7 @@ export default function Step2DimensionsMeasures({
                         title="Display name shown to report users — click to edit"
                       />
                     </td>
-                    <td style={tdStyle}>
+                    <td data-label="" data-actions="" style={tdStyle}>
                       <button className="btn-hover btn-hover-danger" onClick={() => removeDimension(d.name)} style={removeBtn} title="Remove this dimension"><DeleteIcon size={ICON_SIZE.modal} /></button>
                     </td>
                   </tr>
@@ -374,7 +374,7 @@ export default function Step2DimensionsMeasures({
               No measures yet. Go to "Schema & Joins" and click M, or add a SQL measure above.
             </p>
           ) : (
-            <table style={tableStyleCSS}>
+            <table className="stack-table" style={tableStyleCSS}>
               <thead>
                 <tr>
                   <th style={thStyle}>Table</th>
@@ -390,15 +390,15 @@ export default function Step2DimensionsMeasures({
                   const broken = brokenRefByKey.get(`measure\u0000${m.name}`);
                   return (
                   <tr key={m.name} style={broken ? { background: 'var(--state-warning-soft)' } : undefined} title={broken ? (broken.issue === 'missing_table' ? `Table "${broken.table}" not found` : broken.issue === 'missing_column' ? `Column "${broken.column}" missing in "${broken.table}"` : broken.issue) : undefined}>
-                    <td style={tdStyle}>{broken && <span style={_hs54}>⚠️</span>}{m.aggregation === 'custom' ? <span style={_hs55}>SQL</span> : m.table}</td>
-                    <td style={tdStyle} title={m.description ? `${m.description}\n\n${m.expression || ''}` : (m.expression || '')}>
+                    <td data-label="Table" style={tdStyle}>{broken && <span style={_hs54}>⚠️</span>}{m.aggregation === 'custom' ? <span style={_hs55}>SQL</span> : m.table}</td>
+                    <td data-label="Column" style={tdStyle} title={m.description ? `${m.description}\n\n${m.expression || ''}` : (m.expression || '')}>
                       {m.aggregation === 'custom' ? (
                         <span style={_hs56}>
                           {m.expression?.length > 30 ? m.expression.substring(0, 30) + '...' : m.expression}
                         </span>
                       ) : m.column}
                     </td>
-                    <td style={tdStyle}>
+                    <td data-label="Aggregation" style={tdStyle}>
                       {m.aggregation === 'custom' ? (
                         <span style={_hs57}>custom</span>
                       ) : (
@@ -415,14 +415,14 @@ export default function Step2DimensionsMeasures({
                       </select>
                       )}
                     </td>
-                    <td style={tdStyle}>
+                    <td data-label="Label" style={tdStyle}>
                       <input
                         style={inlineInput}
                         value={m.label}
                         onChange={(e) => setMeasures((prev) => prev.map((x) => x.name === m.name ? { ...x, label: e.target.value } : x))}
                       />
                     </td>
-                    <td style={tdStyle}>
+                    <td data-label="Period" style={tdStyle}>
                       {periodOptions.length === 0 ? (
                         <span style={_hs55} title="Add a date dimension to compare periods">—</span>
                       ) : (
@@ -437,7 +437,7 @@ export default function Step2DimensionsMeasures({
                         </select>
                       )}
                     </td>
-                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+                    <td data-label="" data-actions="" style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
                       {!periodShiftOf(m) && periodOptions.length > 0 && (
                         <button className="btn-hover" title="Add a copy of this measure over the previous year (N-1)"
                           onClick={() => addShiftedCopy(m)} style={shiftBtn}>N-1</button>

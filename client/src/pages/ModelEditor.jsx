@@ -37,7 +37,7 @@ import { calculatedFields } from '../utils/calculatedFields';
 import { columnTypesOf } from '../utils/joinTypes';
 
 const _hs0 = { padding: 40, color: 'var(--text-disabled)' };
-const _hs1 = { height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
+const _hs1 = { height: 'var(--app-h)', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-app)' };
 const _hs2 = {
             fontSize: 16, fontWeight: 600, border: '1px solid transparent', outline: 'none',
             background: 'transparent', color: 'var(--text-primary)', minWidth: 180, maxWidth: 320,
@@ -1199,15 +1199,19 @@ export default function ModelEditor() {
 
       {/* No fields flagged yet — visible warning so the user doesn't save an
           empty model and end up with widgets that have nothing to bind to. */}
-      {selectedTables.length > 0 && dimensions.length === 0 && measures.length === 0 && (
-        <div style={_hs36}>
+      {selectedTables.length > 0 && dimensions.length === 0 && measures.length === 0 && !(compact && step === 0) && (
+        <div style={compact ? { ..._hs36, margin: '8px 12px 0' } : _hs36}>
           <span style={_hs37}>⚠️</span>
           <div style={_hs38}>
             <div style={_hs39}>
               No columns flagged for this model
             </div>
+            {/* On a phone the full paragraph took half the screen and squeezed
+                the step under it into a box scrolling on its own. */}
             <div style={_hs40}>
-              You haven't added any dimension, measure or date column yet. Click the <strong>D</strong> (dimension) or <strong>M</strong> (measure) tag next to a column in the schema to flag it. Without flagged columns, reports built on this model won't have anything to display.
+              {compact
+                ? <>Tap <strong>D</strong> or <strong>M</strong> next to a column in the schema.</>
+                : <>You haven't added any dimension, measure or date column yet. Click the <strong>D</strong> (dimension) or <strong>M</strong> (measure) tag next to a column in the schema to flag it. Without flagged columns, reports built on this model won't have anything to display.</>}
             </div>
           </div>
         </div>

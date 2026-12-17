@@ -1,3 +1,4 @@
+import { useIsCompact } from '../hooks/useMediaQuery';
 // Step 0 of the model wizard: pick which datasource tables to include.
 // Extracted verbatim from pages/ModelEditor.jsx (LOT 6.3). Purely
 // presentational — every value and handler comes in via props. `cardStyle`
@@ -14,6 +15,17 @@ const _hs25 = { padding: 20, textAlign: 'center', color: 'var(--text-disabled)' 
 const _hs26 = { width: 18, height: 18, cursor: 'pointer' };
 const _hs27 = { fontSize: 14, color: 'var(--text-primary)' };
 const _hs28 = { marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' };
+// On a phone: one scroll for the whole step instead of a 400px list scrolling
+// inside a page that scrolls too, and the Next button pinned at the bottom of
+// the screen so it never moves out from under the finger.
+const compactOuter = { ..._hs18, padding: 12 };
+const compactCard = { backgroundColor: 'var(--bg-panel)', padding: 14, borderRadius: 8, border: '1px solid var(--border-default)' };
+const compactList = {};
+const compactFooter = {
+  ..._hs28, position: 'sticky', bottom: -12, gap: 8,
+  margin: '16px -14px -14px', padding: '10px 14px',
+  background: 'var(--bg-panel)', borderTop: '1px solid var(--border-default)', borderRadius: '0 0 8px 8px',
+};
 const _hs29 = { fontSize: 13, color: 'var(--text-muted)' };
 const cardStyle = { backgroundColor: 'var(--bg-panel)', padding: 20, borderRadius: 8, border: '1px solid var(--border-default)' };
 const searchInput = {
@@ -62,6 +74,7 @@ export default function Step0Tables({
   tableSearch, setTableSearch, tablesLoading, tablesError,
   filteredTables, selectedTables, toggleTable, enterStep1, tableInfo = [], sources, copies = null,
 }) {
+  const compact = useIsCompact();
   const info = new Map(tableInfo.map((t) => [t.name, t]));
   const groups = [];
   for (const name of filteredTables) {
@@ -72,9 +85,9 @@ export default function Step0Tables({
   }
   const grouped = groups.length > 1 || (sources?.linked.length ?? 0) > 0;
   return (
-    <div style={_hs18}>
+    <div style={compact ? compactOuter : _hs18}>
       <div style={_hs19}>
-        <div style={cardStyle}>
+        <div style={compact ? compactCard : cardStyle}>
           <h2 style={_hs20}>Select Tables</h2>
           <p style={_hs21}>
             Choose the tables you want to include in this model.
@@ -111,7 +124,7 @@ export default function Step0Tables({
             </div>
           )}
           {copies}
-          <div style={_hs22}>
+          <div style={compact ? compactList : _hs22}>
             {tablesLoading && (
               <div style={_hs23}>Loading tables from database...</div>
             )}
@@ -145,7 +158,7 @@ export default function Step0Tables({
               </div>
             ))}
           </div>
-          <div style={_hs28}>
+          <div style={compact ? compactFooter : _hs28}>
             <span style={_hs29}>{selectedTables.length} table(s) selected</span>
             <button
               className="btn-hover btn-hover-primary"

@@ -27,7 +27,7 @@ const _hs3 = {
             borderRadius: 4,
           };
 const _hs4 = { position: 'absolute', bottom: 12, right: 12, zIndex: 10, display: 'flex', gap: 4, background: 'var(--bg-panel)', borderRadius: 6, boxShadow: '0 1px 4px rgba(0,0,0,0.12)', padding: 4 };
-const _hs5 = { fontSize: 11, padding: '4px 6px', color: 'var(--text-muted)', minWidth: 36, textAlign: 'center' };
+const _hs5 = { fontSize: 12, padding: '4px 6px', color: 'var(--text-muted)', minWidth: 36, textAlign: 'center' };
 const _hs6 = { width: '100%', height: '100%' };
 const _hs7 = { cursor: 'pointer' };
 const _hs8 = { pointerEvents: 'none' };
@@ -65,6 +65,7 @@ const TYPE_BAR_HEIGHT = 20;
 const SEARCH_HEIGHT = 26;
 const ROW_HEIGHT = 24;
 const COL_DOT_RADIUS = 6;
+const DOT_HIT_RADIUS = 11;
 const DEFAULT_MAX_VISIBLE = 8;
 const TABLE_TYPES = [null, 'dimension', 'fact']; // null = unset, cycle through
 const TABLE_TYPE_COLORS = {
@@ -240,6 +241,7 @@ export default function SchemaCanvas({
   // Table drag
   const handleTableMouseDown = (e, tableName) => {
     if (e.button !== 0) return;
+    coarseRef.current = e.pointerType === 'touch';
     e.stopPropagation();
     // Prevent the browser from starting a text selection when the user
     // initiates a drag on the canvas. Without this, mousemove past nearby
@@ -253,6 +255,7 @@ export default function SchemaCanvas({
 
   // Column link drag
   const handleColumnDotDown = (e, tableName, columnName, side = 'right') => {
+    coarseRef.current = e.pointerType === 'touch';
     e.stopPropagation();
     // Same as table drag: stop the browser from selecting <text> labels in
     // adjacent rows while the user drags a join line.
@@ -269,9 +272,32 @@ export default function SchemaCanvas({
     });
   };
 
+  // Fingers on the background, by pointer id. One finger pans; a second turns
+  // the gesture into a pinch, which zooms around the point between the two.
+  const touchesRef = useRef(new Map());
+  const pinchRef = useRef(null); // { dist, zoom, pan, mid } at the start of the pinch
+  // A finger is coarser than a cursor: joins snap from further away.
+  const coarseRef = useRef(false);
+
   // Pan start (background)
   const handleBgMouseDown = (e) => {
     if (e.button !== 0) return;
+    coarseRef.current = e.pointerType === 'touch';
+    if (e.pointerType === 'touch') {
+      touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchesRef.current.size === 2) {
+        const [a, b] = [...touchesRef.current.values()];
+        const rect = containerRef.current?.getBoundingClientRect() || { left: 0, top: 0 };
+        pinchRef.current = {
+          dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+          zoom,
+          pan,
+          mid: { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top },
+        };
+        setPanning(false);
+        return;
+      }
+    }
     setPanning(true);
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
@@ -310,6 +336,20 @@ export default function SchemaCanvas({
 
   useEffect(() => {
     const handleMouseMove = (e) => {
+      if (e.pointerType === 'touch' && touchesRef.current.has(e.pointerId)) {
+        touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const pinch = pinchRef.current;
+        if (pinch && touchesRef.current.size >= 2) {
+          const [a, b] = [...touchesRef.current.values()];
+          const nextZoom = Math.min(2, Math.max(0.3, pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist)));
+          // Same anchoring as the wheel: the logical point under the middle
+          // of the two fingers stays under it.
+          const ratio = nextZoom / pinch.zoom;
+          setZoom(nextZoom);
+          setPan({ x: pinch.mid.x - (pinch.mid.x - pinch.pan.x) * ratio, y: pinch.mid.y - (pinch.mid.y - pinch.pan.y) * ratio });
+          return;
+        }
+      }
       if (draggingTable) {
         const svgPt = screenToSvg(e.clientX, e.clientY);
         onPositionsChange({ ...positions, [draggingTable]: { ...positions[draggingTable], x: svgPt.x - dragOffset.x, y: svgPt.y - dragOffset.y } });
@@ -324,9 +364,19 @@ export default function SchemaCanvas({
     };
 
     const handleMouseUp = (e) => {
+      if (touchesRef.current.has(e.pointerId)) {
+        touchesRef.current.delete(e.pointerId);
+        if (pinchRef.current) {
+          // The pinch is over once one finger lifts; the one left down does
+          // not pan from where it happens to be.
+          if (touchesRef.current.size < 2) pinchRef.current = null;
+          setPanning(false);
+          return;
+        }
+      }
       if (linkDrag) {
         const dropPt = screenToSvg(e.clientX, e.clientY);
-        const SNAP_DISTANCE = 20;
+        const SNAP_DISTANCE = coarseRef.current ? 36 / zoom : 20;
         let bestMatch = null;
         let bestDist = SNAP_DISTANCE;
 
@@ -403,11 +453,15 @@ export default function SchemaCanvas({
       setPanning(false);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    // Pointer events, not mouse ones: a finger sends no mousemove while it
+    // drags, so tables, joins and the pan were out of reach on a phone.
+    window.addEventListener('pointermove', handleMouseMove);
+    window.addEventListener('pointerup', handleMouseUp);
+    window.addEventListener('pointercancel', handleMouseUp);
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handleMouseMove);
+      window.removeEventListener('pointerup', handleMouseUp);
+      window.removeEventListener('pointercancel', handleMouseUp);
     };
   }, [draggingTable, dragOffset, linkDrag, panning, panStart, pan, zoom, positions, joins, tables, getVisibleColumns, getColumnPos, onPositionsChange, onJoinsChange, screenToSvg, columnType]);
 
@@ -496,7 +550,7 @@ export default function SchemaCanvas({
   return (
     <div
       ref={containerRef}
-      style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative', cursor: panning ? 'grabbing' : 'grab', userSelect: 'none', WebkitUserSelect: 'none' }}
+      style={{ width: '100%', height: '100%', overflow: 'hidden', position: 'relative', cursor: panning ? 'grabbing' : 'grab', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}
     >
       {pendingRemove && (
         <ConfirmDialog
@@ -522,13 +576,13 @@ export default function SchemaCanvas({
         <button className="btn-hover" onClick={() => setZoom((z) => Math.min(2, z + 0.15))} style={zoomBtn}>+</button>
         <span style={_hs5}>{Math.round(zoom * 100)}%</span>
         <button className="btn-hover" onClick={() => setZoom((z) => Math.max(0.3, z - 0.15))} style={zoomBtn}>-</button>
-        <button className="btn-hover" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} style={{ ...zoomBtn, fontSize: 10, width: 'auto', padding: '4px 8px' }}>Reset</button>
+        <button className="btn-hover" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} style={{ ...zoomBtn, fontSize: 12, width: 'auto', padding: '4px 8px' }}>Reset</button>
       </div>
 
       <svg
         ref={svgRef}
         style={_hs6}
-        onMouseDown={handleBgMouseDown}
+        onPointerDown={handleBgMouseDown}
       >
         <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
           {/* Arrow markers */}
@@ -705,7 +759,7 @@ export default function SchemaCanvas({
                 <rect y={HEADER_HEIGHT - 6} width={TABLE_WIDTH} height={6} fill={headerColor} />
                 {/* Drag handle area (full header) */}
                 <rect width={TABLE_WIDTH} height={HEADER_HEIGHT} rx={6} fill="transparent"
-                  style={_hs11} onMouseDown={(e) => handleTableMouseDown(e, tableName)} />
+                  style={_hs11} onPointerDown={(e) => handleTableMouseDown(e, tableName)} />
                 {/* Clip path for text truncation */}
                 <defs>
                   <clipPath id={`clip-header-${tableName.replace(/[^a-zA-Z0-9]/g, '_')}`}>
@@ -742,7 +796,7 @@ export default function SchemaCanvas({
                         ↻
                       </text>
                       {onRemoveTable && (
-                        <g onMouseDown={(e) => e.stopPropagation()}
+                        <g onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => { e.stopPropagation(); setPendingRemove(tableName); }}
                           style={_hs16}>
                           <title>Remove table from model</title>
@@ -782,7 +836,7 @@ export default function SchemaCanvas({
                   role="button"
                   aria-label={`Search the fields of ${tableName}`}
                   aria-pressed={searchOpen}
-                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); toggleSearch(tableName); }}
                   style={_hs22}
                 >
@@ -823,7 +877,7 @@ export default function SchemaCanvas({
                     input; mousedown stays here instead of panning the canvas. */}
                 {searchOpen && (
                   <foreignObject x={0} y={HEADER_HEIGHT + TYPE_BAR_HEIGHT} width={TABLE_WIDTH} height={SEARCH_HEIGHT}>
-                    <div style={searchRow} onMouseDown={(e) => e.stopPropagation()}>
+                    <div style={searchRow} onPointerDown={(e) => e.stopPropagation()}>
                       <input
                         type="text"
                         autoFocus
@@ -956,7 +1010,13 @@ export default function SchemaCanvas({
                         );
                       })()}
 
-                      {/* D / M buttons */}
+                      {/* D / M buttons. The letters are 9px wide: a transparent
+                          cell the height of the row behind each is what a finger
+                          actually hits. */}
+                      <rect x={TABLE_WIDTH - 40} y={cy - ROW_HEIGHT / 2} width={14} height={ROW_HEIGHT} fill="transparent"
+                        style={_hs24} onClick={(e) => { e.stopPropagation(); onAddDimension(tableName, col); }} />
+                      <rect x={TABLE_WIDTH - 26} y={cy - ROW_HEIGHT / 2} width={14} height={ROW_HEIGHT} fill="transparent"
+                        style={_hs25} onClick={(e) => { e.stopPropagation(); onAddMeasure(tableName, col); }} />
                       <text x={TABLE_WIDTH - 36} y={cy + 4} fontSize={9}
                         fill={isDim ? '#7c3aed' : '#cbd5e1'} fontWeight={700}
                         style={_hs24}
@@ -975,11 +1035,17 @@ export default function SchemaCanvas({
                       {/* Left dot */}
                       <circle cx={0} cy={cy} r={COL_DOT_RADIUS} fill="#fff" stroke="#94a3b8" strokeWidth={1.5}
                         style={_hs26} data-table={tableName} data-column={col.column_name}
-                        onMouseDown={(e) => handleColumnDotDown(e, tableName, col.column_name, 'left')} />
+                        onPointerDown={(e) => handleColumnDotDown(e, tableName, col.column_name, 'left')} />
                       {/* Right dot */}
                       <circle cx={TABLE_WIDTH} cy={cy} r={COL_DOT_RADIUS} fill="#fff" stroke="#94a3b8" strokeWidth={1.5}
                         style={_hs27} data-table={tableName} data-column={col.column_name}
-                        onMouseDown={(e) => handleColumnDotDown(e, tableName, col.column_name, 'right')} />
+                        onPointerDown={(e) => handleColumnDotDown(e, tableName, col.column_name, 'right')} />
+                      {/* The dots are 12px across; a fingertip is not. A wider,
+                          invisible ring around each starts the same join. */}
+                      <circle cx={0} cy={cy} r={DOT_HIT_RADIUS} fill="transparent"
+                        style={_hs26} onPointerDown={(e) => handleColumnDotDown(e, tableName, col.column_name, 'left')} />
+                      <circle cx={TABLE_WIDTH} cy={cy} r={DOT_HIT_RADIUS} fill="transparent"
+                        style={_hs27} onPointerDown={(e) => handleColumnDotDown(e, tableName, col.column_name, 'right')} />
                     </g>
                   );
                 })}
