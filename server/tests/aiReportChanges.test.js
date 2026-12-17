@@ -380,4 +380,17 @@ describe('the editor and the studio change a report with the same rules', () => 
       expect(system).toContain('remember_fields');
     }
   });
+
+  // The studio's propose_widgets has no `measures`: its rules sent measures
+  // there all the same, and a measure asked alone had no rule at all.
+  test('the studio defines measures with its report tools, a measure asked alone with no page', () => {
+    const base = { schema: { dimensions: [], measures: [] }, coverage: [], pageContext: { ...pageContext, themes: [], theme: 'light', palette: [] }, mode: 'report', canQueryData: false };
+    const system = buildSystemPrompt({ ...base, studio: true });
+    expect(system).toContain('`measures` of the same `propose_report_changes` (or `propose_report`) call');
+    expect(system).toContain('`propose_widgets` cannot define one here');
+    expect(system).toContain('`propose_report_changes` with that measure in `measures`, a `summary`, and NO page');
+    const alone = validateReportChanges({ summary: 's', measures: [{ label: 'Panier moyen', kind: 'aggregate', from: 'orders.amount_sum', aggregation: 'avg' }], pages: [] }, ctx);
+    expect(alone.errors).toEqual([]);
+    expect(alone.payload).toMatchObject({ kind: 'reportChanges', pages: [], measures: [{ name: '_calc.panier_moyen' }] });
+  });
 });
