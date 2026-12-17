@@ -192,6 +192,27 @@ export default function ProposalCard({ proposal, model, widgets, reportId, setti
   const [busy, setBusy] = useState(false);
   // The lines the author unticked, by choice key (see designChoice).
   const [dropped, setDropped] = useState(() => new Set());
+  // The previews draw with the fields the card defines, not saved yet: the
+  // server compiles them again from their closed arguments.
+  const { previewModel, previewSettings } = useMemo(() => {
+    const own = (list) => (Array.isArray(list) ? list : []).map(({ redefines: _r, ...f }) => f);
+    const measures = own(proposal.measures);
+    const dimensions = own(proposal.dimensions);
+    if (!measures.length && !dimensions.length) return { previewModel: model, previewSettings: settings };
+    const without = (list, by) => (list || []).filter((f) => !by.some((x) => x.name === f.name));
+    return {
+      previewModel: model && {
+        ...model,
+        measures: [...without(model.measures, measures), ...measures],
+        dimensions: [...without(model.dimensions, dimensions), ...dimensions],
+      },
+      previewSettings: {
+        ...(settings || {}),
+        extraMeasures: [...without(settings?.extraMeasures, measures), ...measures],
+        extraDimensions: [...without(settings?.extraDimensions, dimensions), ...dimensions],
+      },
+    };
+  }, [proposal.measures, proposal.dimensions, model, settings]);
 
   if (state === 'dismissed') return <div style={doneStyle}>Proposal dismissed</div>;
 
@@ -333,7 +354,7 @@ export default function ProposalCard({ proposal, model, widgets, reportId, setti
               </div>
               {/* Once applied the visual is on the page: a second copy here
                   would only keep a query alive for nothing. */}
-              {state === 'open' && !dropped.has(`w${i}`) && WIDGET_TYPES[w.type] ? <WidgetPreview widget={w} model={model} reportId={reportId} settings={settings} /> : null}
+              {state === 'open' && !dropped.has(`w${i}`) && WIDGET_TYPES[w.type] ? <WidgetPreview widget={w} model={previewModel} reportId={reportId} settings={previewSettings} /> : null}
             </div>
           );
         })}

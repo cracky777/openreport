@@ -162,9 +162,10 @@ function validateMeasures(raw, ctx) {
     if (redefines) made.redefines = true;
     made.description = text(a.description, 200) || undefined;
     if (!made.description) delete made.description;
-    // SQL of its own: the arguments it was made from go with it, for the
-    // server to compile it again on a report (closedFields.js), never trusting it.
-    if (made.aggregation === 'custom') made.closed = closedArgs(a);
+    // The arguments it was made from go with it: on a report, for a reader
+    // who cannot write the model, the server compiles it again from them
+    // (closedFields.js), never trusting what was saved.
+    made.closed = closedArgs(a);
     taken.add(name);
     measures.push(made);
   });

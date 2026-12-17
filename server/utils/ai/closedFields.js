@@ -36,23 +36,21 @@ function trustedExtras(model, { extraDimensions = [], extraMeasures = [] } = {})
   // What a closed field may be made from: the model, and the report's fields
   // that carry no SQL — then, in order, those compiled again before it.
   const effective = {
-    dimensions: [...(model.dimensions || []), ...dims.filter((d) => !isFreeSql(d))],
-    measures: [...(model.measures || []), ...meas.filter((m) => !isFreeSql(m))],
+    dimensions: [...(model.dimensions || []), ...dims.filter((d) => !isFreeSql(d) && !isClosed(d))],
+    measures: [...(model.measures || []), ...meas.filter((m) => !isFreeSql(m) && !isClosed(m))],
   };
-  const outDims = [];
-  for (const d of dims) {
-    if (!isFreeSql(d)) { outDims.push(d); continue; }
-    if (!isClosed(d)) continue;
-    const made = again(d, validateDimensions, effective);
-    if (made) { outDims.push(made); effective.dimensions.push(made); }
-  }
-  const outMeas = [];
-  for (const m of meas) {
-    if (!isFreeSql(m)) { outMeas.push(m); continue; }
-    if (!isClosed(m)) continue;
-    const made = again(m, validateMeasures, effective);
-    if (made) { outMeas.push(made); effective.measures.push(made); }
-  }
+  // The assistant's (closed) compiled again; other SQL left out; the rest as is.
+  const sort = (list, validate, into) => {
+    const out = [];
+    for (const f of list) {
+      if (!isClosed(f)) { if (!isFreeSql(f)) out.push(f); continue; }
+      const made = again(f, validate, effective);
+      if (made) { out.push(made); effective[into].push(made); }
+    }
+    return out;
+  };
+  const outDims = sort(dims, validateDimensions, 'dimensions');
+  const outMeas = sort(meas, validateMeasures, 'measures');
   return { extraDimensions: outDims, extraMeasures: outMeas };
 }
 

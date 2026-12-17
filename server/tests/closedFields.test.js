@@ -25,11 +25,14 @@ const [doubled] = validateMeasures([{ label: 'Price twice', kind: 'arithmetic', 
 const [group] = validateDimensions([{ label: 'Kind', kind: 'groups', from: 'items.label', groups: [{ label: 'Fruit', values: ['apple'] }], other: 'Other' }], { effective }).dimensions;
 
 describe('trustedExtras', () => {
-  test('the assistant\'s fields carry their arguments; only those with SQL', () => {
+  test('the assistant\'s fields carry their arguments', () => {
     expect(ratio.closed).toMatchObject({ kind: 'arithmetic', left: 'items.amt_sum' });
     expect(group.closed).toMatchObject({ kind: 'groups', from: 'items.label' });
     const [filtered] = validateMeasures([{ label: 'Apples', kind: 'filtered', from: 'items.amt_sum', filters: [{ field: 'items.label', op: 'in', values: ['apple'] }] }], { effective, cardinality: {} }).measures;
-    expect(filtered.closed).toBeUndefined();
+    expect(filtered.closed).toMatchObject({ kind: 'filtered', from: 'items.amt_sum' });
+    // Compiled again too, the columns it reads taken from the model alone.
+    const out = trustedExtras(model, { extraMeasures: [{ ...filtered, column: 'password', table: 'users' }] });
+    expect(out.extraMeasures[0]).toMatchObject({ table: 'items', column: 'amt' });
   });
 
   test('compiled again from the arguments: SQL written over them is ignored', () => {

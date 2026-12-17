@@ -1202,7 +1202,7 @@ const queryHandler = asyncRoute(async (req, res) => {
     // groups) is compiled again from its arguments, its saved SQL ignored:
     // whoever may add a measure to a report has it shown to every reader.
     // The editor's preview sends them before Save: those, compiled again too.
-    const unsaved = (list) => (Array.isArray(list) ? list : []).filter((x) => isClosed(x) && isFreeSql(x));
+    const unsaved = (list) => (Array.isArray(list) ? list : []).filter(isClosed);
     const withUnsaved = (saved, sent) => [...(Array.isArray(saved) ? saved : []).filter((x) => !sent.some((y) => y.name === (x && x.name))), ...sent];
     ({ extraMeasures, extraDimensions } = trustedExtras(model, {
       extraMeasures: withUnsaved(persisted.extraMeasures, unsaved(extraMeasures)),
