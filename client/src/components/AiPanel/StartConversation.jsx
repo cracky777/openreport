@@ -13,7 +13,8 @@ import ImportFileList from '../FileImportDialog/ImportFileList';
 import DatasourceForm from '../DatasourceForm/DatasourceForm';
 import FecPackOffer from '../AccountingPack/FecPackOffer';
 import { threadStyle, composerStyle, inputStyle, sendBtn } from './panelStyles';
-import { useFileOptions, missingSheets } from '../../utils/importFiles';
+import { useFileOptions, missingSheets, acceptFiles } from '../../utils/importFiles';
+import { FILE_IMPORT_ACCEPT } from '../../utils/sourceFiles';
 import { uploadEach, mergeFecUploads, modelOnFiles } from '../../utils/multiFileImport';
 import { ensureModelForUpload, setUpModelFromFiles, draftReportOn } from '../../utils/modelFromFiles';
 import { handOver } from '../../utils/assistantHandoff';
@@ -165,7 +166,7 @@ export default function StartConversation({ files, onFiles, aiStatus = null, onT
       return;
     }
     if (scopedModels.length === 1) { run(() => openStudio(scopedModels[0].id, scopedModels[0].name)); return; }
-    ask(scopedModels.length ? 'Drop your files, or pick the data model above: your request goes with it.' : 'Drop your files anywhere on this page: your request goes with them.');
+    ask(scopedModels.length ? 'Choose or drop your files, or pick the data model above: your request goes with it.' : 'Choose or drop your files above: your request goes with them.');
     if (canEdit) setChoice('create');
   };
 
@@ -205,13 +206,21 @@ export default function StartConversation({ files, onFiles, aiStatus = null, onT
     }
     return (
       <div style={sourcesStyle}>
-        <div style={dropTileStyle}>
+        {/* A label around a hidden file input: a phone cannot drop a file on
+            the page, and this tile was its only way in to a report from files.
+            Tapped, it opens the picker; on a desktop dropping still works. */}
+        <label style={dropTileStyle}>
+          <input
+            type="file" multiple accept={FILE_IMPORT_ACCEPT} disabled={busy}
+            aria-label="Choose files to import" style={{ display: 'none' }}
+            onChange={(e) => { const picked = e.target.files; onFiles((prev) => acceptFiles(prev, picked)); setNote(null); e.target.value = ''; }}
+          />
           <TbUpload size={20} style={tileIconStyle} />
           <div style={{ minWidth: 0 }}>
             <div style={tileTitleStyle}>Start from the beginning</div>
-            <div style={tileSubStyle}>Drop your files anywhere on this page: CSV, Excel, Parquet, JSON, accounting books.</div>
+            <div style={tileSubStyle}>Choose your files, or drop them anywhere on this page: CSV, Excel, Parquet, JSON, accounting books.</div>
           </div>
-        </div>
+        </label>
         {canConnect && (
           <button type="button" style={connectTileStyle} onClick={() => setConnecting(true)} disabled={busy}>
             <TbDatabase size={20} style={tileIconStyle} />
@@ -379,7 +388,7 @@ const chevron = (open) => ({ flexShrink: 0, color: 'var(--text-muted)', transfor
 const wayBody = { padding: '0 14px 14px' };
 const sourcesStyle = { display: 'flex', flexDirection: 'column', gap: 12 };
 const dropTileStyle = {
-  display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px',
+  display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', cursor: 'pointer',
   borderRadius: 10, border: '1.5px dashed var(--border-strong)', background: 'var(--bg-app)',
 };
 const tileIconStyle = { flexShrink: 0, color: 'var(--accent-primary)' };

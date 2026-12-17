@@ -47,13 +47,28 @@ import { TopbarSwitcher } from '../cloud';
 // is a conversation with no report at all: it takes the whole screen.
 const PAGE = { width: 1140, height: 800 };
 const shellStyle = (over) => ({
-  display: 'flex', height: '100vh', background: 'var(--bg-app)', color: 'var(--text-primary)',
+  display: 'flex', height: 'var(--app-h)', background: 'var(--bg-app)', color: 'var(--text-primary)',
   outline: over ? '3px dashed var(--accent-primary)' : 'none', outlineOffset: -8, transition: 'outline-color 0.15s',
 });
 const rightStyle = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' };
+// On a phone the bar wraps rather than run off the screen (a row scrolling
+// sideways would clip the user menu that opens under it).
+const compactBarStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '6px 10px', borderBottom: '1px solid var(--border-default)', background: 'var(--bg-panel)' };
+const paneStage = { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' };
+const paneSlot = (shown) => ({
+  position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
+  transform: shown ? 'none' : 'translateX(-200%)', pointerEvents: shown ? 'auto' : 'none',
+});
+const paneTabs = { display: 'flex', gap: 4, padding: '6px 10px', borderBottom: '1px solid var(--border-default)', background: 'var(--bg-panel)' };
+const paneTab = (active) => ({
+  flex: 1, minHeight: 36, fontSize: 14, fontWeight: active ? 700 : 500, border: 'none', borderRadius: 7, cursor: 'pointer',
+  background: active ? 'var(--accent-primary-soft)' : 'transparent',
+  color: active ? 'var(--accent-primary-text)' : 'var(--text-secondary)',
+});
 const barStyle = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: '1px solid var(--border-default)', background: 'var(--bg-panel)' };
 const titleStyle = { flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const spacerStyle = { flex: 1 };
+const compactTitleStyle = { ...titleStyle, flexBasis: '100%', order: -1, fontSize: 15, padding: '2px 2px 0' };
 const tagStyle = { fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--accent-primary)', background: 'var(--accent-primary-soft)', padding: '2px 7px', borderRadius: 999 };
 const btn = { display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border-default)', background: 'var(--bg-panel)', color: 'var(--text-secondary)', cursor: 'pointer' };
 const primaryBtn = { ...btn, border: 'none', background: 'var(--accent-primary)', color: '#fff', fontWeight: 600 };
@@ -126,6 +141,9 @@ function Studio({ id }) {
   const slideTo = useModeSlide();
   const { themes: availableThemes } = useTheme();
   const compact = useIsCompact();
+  // On a phone the conversation and the report cannot sit side by side: one
+  // at a time, under the bar, switched by two tabs.
+  const [compactPane, setCompactPane] = useState('chat');
   const { selectedWs, setSelectedWs, currentWsRole, scopedModels, models: allModels, workspaces, otherWorkspaces, personalWorkspace, loading: graphLoading } = useGraph();
   const { canEdit, canEditOrg } = usePermissions(selectedWs, user, currentWsRole);
   // The working copy: { title, layout, widgets, settings, workspace_id, model_id, … }, one step per card applied.
@@ -479,6 +497,13 @@ function Studio({ id }) {
     return after ? { ...result, review: { images, complete: () => withSheet(images, reviewed) } } : result;
   }, [applyOnce, aiStatus, doc, shownIdx]);
 
+  // On a phone the report is behind its tab: once a card lands, show it.
+  const applyAndShow = async (proposal) => {
+    const result = await applyProposal(proposal);
+    if (result) setCompactPane('report');
+    return result;
+  };
+
   // Files dropped anywhere on the screen, before a report exists.
   const draggingFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
   const dropZone = starting && canEdit && !talkId ? {
@@ -494,11 +519,7 @@ function Studio({ id }) {
   const fromTalk = typeof location.state?.back === 'string' && location.state.back.startsWith('/chat?talk=') ? location.state.back : null;
   const home = fromTalk || homeOf(user);
 
-  return (
-    <main style={shellStyle(fileOver)} {...dropZone}>
-      {/* Build sits to the left of Chat: this bar slides it back. */}
-      {!compact && <AssistantStrip side="left" label="Build" title="Back to Build: data sources, models and the report editor" icon={<BuildIcon size={16} />} onOpen={() => slideTo('build')} />}
-      {talkId ? null : starting ? (
+  const panel = (talkId ? null : starting ? (
         <AiPanel reportId={null} model={NO_MODEL} widgets={{}} settings={{}} status={aiStatus} onStatusChange={refreshAiStatus}
           getPageContext={noPage} onApplyProposal={noProposal} studio>
           <StartConversation files={files} onFiles={setFiles} aiStatus={aiStatus} onTalk={talkOn} />
@@ -512,7 +533,7 @@ function Studio({ id }) {
           status={aiStatus}
           onStatusChange={refreshAiStatus}
           getPageContext={getPageContext}
-          onApplyProposal={applyProposal}
+          onApplyProposal={compact ? applyAndShow : applyProposal}
           onUndo={undo}
           studio
           initialRequest={initialRequest}
@@ -523,11 +544,11 @@ function Studio({ id }) {
           reportEmpty={!pages.some((p) => (p.layout || []).length)}
           onClose={() => navigate(home)}
         />
-      ) : null}
-      <div style={rightStyle}>
-        <div style={barStyle}>
+      ) : null);
+  const bar = (
+        <div style={compact ? compactBarStyle : barStyle}>
           {!starting && (
-            <button type="button" style={btn} onClick={() => navigate(home)} title="Back"><TbArrowLeft size={14} /> {fromTalk ? "Let's Talk" : home === '/chat' ? 'Chat' : 'Reports'}</button>
+            <button type="button" style={btn} onClick={() => navigate(home)} title="Back" aria-label={compact ? "Back" : undefined}><TbArrowLeft size={14} />{!compact && ` ${fromTalk ? "Let's Talk" : home === '/chat' ? 'Chat' : 'Reports'}`}</button>
           )}
           {compact && (
             <button type="button" style={quietBtn} onClick={() => slideTo('build')} title="Back to Build" aria-label="Build"><BuildIcon size={16} /></button>
@@ -539,8 +560,10 @@ function Studio({ id }) {
             </>
           ) : (
             <>
-              <span style={titleStyle}>{doc.title}</span>
-              <span style={tagStyle}>AI studio</span>
+              {/* On a phone the buttons left the title one letter wide: it takes
+                  a row of its own, above them. */}
+              <span style={compact ? compactTitleStyle : titleStyle}>{doc.title}</span>
+              {!compact && <span style={tagStyle}>AI studio</span>}
               {doc.can_edit !== false && (
                 <>
                   <button type="button" style={iconBtn(history.canUndo)} onClick={undo} disabled={!history.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><TbArrowBackUp size={15} /></button>
@@ -551,9 +574,9 @@ function Studio({ id }) {
                   </button>
                 </>
               )}
-              <button type="button" style={btn} onClick={() => navigate(`/view/${id}`)} title="Open the report as readers see it"><TbExternalLink size={14} /> View</button>
+              <button type="button" style={btn} onClick={() => navigate(`/view/${id}`)} title="Open the report as readers see it"><TbExternalLink size={14} />{!compact && ' View'}</button>
               {doc.can_edit !== false && (
-                <button type="button" style={btn} onClick={() => navigate(`/edit/${id}`, { state: { back: `/studio/${id}` } })} title="Continue by hand in the editor"><TbPencil size={14} /> Edit</button>
+                <button type="button" style={btn} onClick={() => navigate(`/edit/${id}`, { state: { back: `/studio/${id}` } })} title="Continue by hand in the editor"><TbPencil size={14} />{!compact && ' Edit'}</button>
               )}
             </>
           )}
@@ -563,9 +586,12 @@ function Studio({ id }) {
           {TopbarSwitcher && <TopbarSwitcher />}
           <UserMenu compact={compact} where={starting ? 'chat' : 'studio'} />
         </div>
+  );
+  const viewer = (
         <div style={viewerWrap}>
           {talkId ? (
-            <TalkConversation key={talkId} modelId={talkId} firstQuestion={talkFirst} onModelChange={(mid) => talkOn(mid)} onBack={leaveTalk} />
+            <TalkConversation key={talkId} modelId={talkId} firstQuestion={talkFirst} onModelChange={(mid) => talkOn(mid)} onBack={leaveTalk}
+              compact={compact} accessory={compact ? <UserMenu compact where="chat" withHelp /> : null} />
           ) : starting ? null : pages.some((p) => (p.layout || []).length) ? (
             <Viewer reportId={id} embedded version={version} workingCopy={workingCopy} onPageChange={setPageIdx} showPage={showPage} pageRef={pageNodeRef} navRef={navNodeRef} onLayoutEdit={canEdit ? editLayout : null} />
           ) : (
@@ -576,7 +602,45 @@ function Studio({ id }) {
             </div>
           )}
         </div>
-      </div>
+  );
+
+  return (
+    <main style={compact ? { ...shellStyle(fileOver), flexDirection: 'column' } : shellStyle(fileOver)} {...dropZone}>
+      {compact ? (
+        <>
+          {/* In Let's Talk the conversation's header is the only bar: it carries
+              the account menu (with Help); the workspace is picked at home. */}
+          {!talkId && bar}
+          {/* Only a report has two faces; /chat and Let's Talk have one each. */}
+          {panel && !starting && (
+            <div role="tablist" style={paneTabs}>
+              <button type="button" role="tab" aria-selected={compactPane === 'chat'} style={paneTab(compactPane === 'chat')} onClick={() => setCompactPane('chat')}>Assistant</button>
+              <button type="button" role="tab" aria-selected={compactPane === 'report'} style={paneTab(compactPane === 'report')} onClick={() => setCompactPane('report')}>Report</button>
+            </div>
+          )}
+          {panel && !starting ? (
+            // Both stay mounted and laid out; the one not shown is moved off the
+            // screen, not hidden. The conversation keeps its thread and its
+            // scroll, and the page stays drawn: the studio pictures it after a
+            // card is applied, for the assistant's review — with the report
+            // unmounted, that picture was empty and the review never went.
+            <div style={paneStage}>
+              <div style={paneSlot(compactPane === 'chat')} aria-hidden={compactPane !== 'chat'}>{panel}</div>
+              <div style={paneSlot(compactPane === 'report')} aria-hidden={compactPane !== 'report'}>{viewer}</div>
+            </div>
+          ) : (panel || viewer)}
+        </>
+      ) : (
+        <>
+          {/* Build sits to the left of Chat: this bar slides it back. */}
+          <AssistantStrip side="left" label="Build" title="Back to Build: data sources, models and the report editor" icon={<BuildIcon size={16} />} onOpen={() => slideTo('build')} />
+          {panel}
+          <div style={rightStyle}>
+            {bar}
+            {viewer}
+          </div>
+        </>
+      )}
 
       {blocker.state === 'blocked' && (
         <Modal width={440} onClose={() => blocker.reset?.()}>

@@ -239,6 +239,16 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
     chats: { main: report, model: withModel ? modelChat : null }, conversationRef, enabled: !!reportId,
   });
   const [draft, setDraft] = useState('');
+  // The message box grows with what is typed, up to its max height, rather
+  // than scrolling a single line — which on a phone, at the 16px that keeps
+  // iOS from zooming, was already too narrow for the placeholder.
+  const draftRef = useRef(null);
+  useEffect(() => {
+    const el = draftRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [draft, compact]);
   const [toModel, setToModel] = useState(false);
   // The instance has no provider: the user brings their own, first thing in
   // the panel, and may come back to it from the header afterwards.
@@ -576,6 +586,7 @@ export default function AiPanel({ reportId, model, widgets, settings, status, on
           </button>
         )}
         <textarea
+          ref={draftRef}
           style={inputStyle}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

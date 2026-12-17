@@ -16,8 +16,9 @@ import { useBugReport } from '../BugReport/BugReportProvider';
  * @param {boolean} compact          phone layout: the pill is the icon alone
  * @param {string} where             the screen, for the bug report's context
  * @param {function} [onShowAround]  the tour, where there is one
+ * @param {boolean} [withHelp]       the user guide too, where the bar has no Help button of its own
  */
-export default function UserMenu({ compact = false, where = '', onShowAround = null }) {
+export default function UserMenu({ compact = false, where = '', onShowAround = null, withHelp = false }) {
   const navigate = useNavigate();
   const { user, logout, instance } = useAuth();
   const { mode: themeMode, setMode: setThemeMode, themes: availableThemes } = useTheme();
@@ -106,6 +107,7 @@ export default function UserMenu({ compact = false, where = '', onShowAround = n
               passes the role floor — no point offering a door it cannot
               open. Both flags come from /auth/me. */}
           {instance?.apiEnabled && instance?.apiAllowed && item('API tokens', TbPlugConnected, () => navigate('/api-tokens'))}
+          {withHelp && item('Help', TbHelp, () => navigate('/help'))}
           {onShowAround && item('Show me around', TbHelp, onShowAround)}
           {/* The general bug report lives here rather than in the header: it
               is looked for when needed, and has no business taking room in a

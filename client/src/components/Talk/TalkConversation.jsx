@@ -44,8 +44,10 @@ const scrollKey = (modelId) => `openreport.talk.${modelId}.scroll`;
  * @param {function} onModelChange  (id) => void: another model, another thread
  * @param {function} onBack         back to the first question of the Chat home
  * @param {string} [firstQuestion]  typed on the Chat home before picking the model: asked at once
+ * @param {boolean} [compact]        phone layout: this header is the page's only bar
+ * @param {ReactNode} [accessory]    put at the end of the header (the account menu, on a phone)
  */
-export default function TalkConversation({ modelId, onModelChange, onBack, firstQuestion = '' }) {
+export default function TalkConversation({ modelId, onModelChange, onBack, firstQuestion = '', compact = false, accessory = null }) {
   const navigate = useNavigate();
   const { scopedModels: models, selectedWs, personalWorkspace, refresh } = useGraph();
   const [model, setModel] = useState(null);
@@ -179,19 +181,26 @@ export default function TalkConversation({ modelId, onModelChange, onBack, first
 
   return (
     <section style={shellStyle} aria-label="Let's talk">
-      <header style={headerStyle}>
-        <button type="button" style={backBtn} onClick={onBack} title="Back to the first question"><TbArrowLeft size={14} /> Back</button>
-        <RobotHead size={24} />
-        <span style={headerTitleStyle}>Let's talk</span>
-        <label style={modelPickStyle}>
-          <select style={modelSelectStyle} value={modelId} onChange={(e) => onModelChange(e.target.value)} aria-label="Data model" disabled={loading}>
+      {/* On a phone this is the page's only bar (the studio hides its own):
+          back, "Let's talk · model", history, new conversation, account. */}
+      <header style={compact ? headerCompactStyle : headerStyle}>
+        {compact ? (
+          <button type="button" style={iconBtnCompact} onClick={onBack} title="Back to the first question" aria-label="Back"><TbArrowLeft size={18} /></button>
+        ) : (
+          <button type="button" style={backBtn} onClick={onBack} title="Back to the first question"><TbArrowLeft size={14} /> Back</button>
+        )}
+        {!compact && <RobotHead size={24} />}
+        <span style={compact ? headerTitleCompact : headerTitleStyle}>Let's talk</span>
+        <label style={compact ? modelPickCompact : modelPickStyle}>
+          <select style={compact ? modelSelectCompact : modelSelectStyle} value={modelId} onChange={(e) => onModelChange(e.target.value)} aria-label="Data model" disabled={loading}>
             {(models || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
           <TbChevronDown size={12} style={chevronStyle} />
         </label>
-        <span style={{ flex: 1 }} />
-        <ConversationHistory history={history} btnStyle={iconBtn} />
-        <button type="button" style={iconBtn} onClick={reset} disabled={!messages.length} title="New conversation" aria-label="New conversation"><TbPlus size={16} /></button>
+        {!compact && <span style={{ flex: 1 }} />}
+        <ConversationHistory history={history} btnStyle={compact ? iconBtnCompact : iconBtn} />
+        <button type="button" style={compact ? iconBtnCompact : iconBtn} onClick={reset} disabled={!messages.length} title="New conversation" aria-label="New conversation"><TbPlus size={compact ? 18 : 16} /></button>
+        {accessory}
       </header>
 
       <div ref={threadRef} style={scrollStyle}>
@@ -322,6 +331,11 @@ const iconBtn = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30, padding: 0, flexShrink: 0,
   border: 'none', borderRadius: 8, background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer',
 };
+const headerCompactStyle = { ...headerStyle, gap: 4, padding: '6px 8px' };
+const iconBtnCompact = { ...iconBtn, width: 40, height: 40, color: 'var(--text-secondary)' };
+const headerTitleCompact = { ...headerTitleStyle, flexShrink: 0, marginLeft: 2 };
+const modelPickCompact = { ...modelPickStyle, flex: 1, minWidth: 0 };
+const modelSelectCompact = { ...modelSelectStyle, maxWidth: '100%', width: '100%', minHeight: 40, paddingLeft: 6 };
 const scrollStyle = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 16px 8px' };
 const columnStyle = { maxWidth: COLUMN, margin: '0 auto', minHeight: '100%', display: 'flex', flexDirection: 'column', gap: 22 };
 const emptyStyle = { margin: 'auto', maxWidth: 520, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center', padding: 24 };
