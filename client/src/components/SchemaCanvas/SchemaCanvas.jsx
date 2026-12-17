@@ -34,6 +34,12 @@ const _hs8 = { pointerEvents: 'none' };
 const _hs9 = { cursor: 'pointer' };
 const _hs10 = { pointerEvents: 'none' };
 const _hsHelp = { cursor: 'help' };
+
+// What a join links, for the tooltip on its line; a problem below.
+function joinTooltip(join, cardinality, problem) {
+  const line = `${join.from_table}.${join.from_column} → ${join.to_table}.${join.to_column} (${cardinality.from}:${cardinality.to})`;
+  return problem ? `${line}\n⚠ ${problem}` : line;
+}
 const _hs11 = { cursor: 'move' };
 const _hs12 = { pointerEvents: 'none' };
 const _hs13 = { pointerEvents: 'none' };
@@ -587,6 +593,7 @@ export default function SchemaCanvas({
               const mismatch = joinTypeMismatch(columnType(join.from_table, join.from_column), columnType(join.to_table, join.to_column));
               const mismatchText = mismatch
                 && `Types do not match: ${join.from_table}.${join.from_column} is ${mismatch.from}, ${join.to_table}.${join.to_column} is ${mismatch.to}. Most databases cannot compare them: link the key columns, or cast one of them in a SQL table.`;
+              const joinText = joinTooltip(join, cardinality, mismatchText);
               // The badge sits on the curve between the start and the delete button.
               const warnX = bezierAt(from.x, c1x, c2x, to.x, 0.3);
               const warnY = bezierAt(from.y, c1y, c2y, to.y, 0.3);
@@ -621,14 +628,14 @@ export default function SchemaCanvas({
                     fill="none" stroke={mismatch ? '#d97706' : color} strokeWidth={2}
                     strokeDasharray={mismatch ? '6 4' : undefined}
                   />
+                  {/* A 2 px line (dashed: only its dashes) is hard to hover:
+                      an invisible wide twin carries what the join is. */}
+                  <path d={pathD} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" style={_hsHelp} data-join-hover="">
+                    <title>{joinText}</title>
+                  </path>
                   {mismatch && (
-                    // A 2 px dashed line is hit only on its dashes: an
-                    // invisible wide twin carries the explanation, and a
-                    // badge says there is one to read.
+                    // A badge says there is something wrong to read.
                     <>
-                      <path d={pathD} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" style={_hsHelp}>
-                        <title>{mismatchText}</title>
-                      </path>
                       <g style={_hsHelp} data-join-mismatch="">
                         <title>{mismatchText}</title>
                         <circle cx={warnX} cy={warnY} r={9} fill="#fff7ed" stroke="#d97706" strokeWidth={2} />
