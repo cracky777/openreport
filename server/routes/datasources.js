@@ -83,7 +83,11 @@ const PUBLIC_EXTRA_KEYS = [
   'sourceFile', 'tableName', 'tables', 'rowCount', 'fileSize', 'importedAt', 'files',
   // Connection settings, not secrets — and the edit form has to be able to send
   // them back unchanged. Withholding them blanked the dataset on every save.
-  'dataset', 'location', 'projectId', 'allowSelfSignedCert',
+  'dataset', 'location', 'projectId', 'allowSelfSignedCert', 'disableSsl',
+  // Snowflake, Databricks, Oracle, SQL Server, ClickHouse: the form sends the
+  // whole extra_config back on save, so one withheld here was erased by it.
+  'account', 'warehouse', 'role', 'schema', 'catalog', 'httpPath',
+  'connectString', 'instanceName', 'secure',
 ];
 function publicExtraConfig(raw) {
   let cfg = raw;
