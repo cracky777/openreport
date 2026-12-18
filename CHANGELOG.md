@@ -4,8 +4,27 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
-## 0.8.2 — 2026-12-17
+## 0.8.2 — 2026-12-18
 
+- **On a phone.** The whole app now works on a phone:
+  - **Models.** You can build a model with your fingers: move tables, pan with
+    one finger, zoom with two, and drag one column dot onto another to join
+    them. The Tables step scrolls as one page with Next kept at the bottom,
+    and the Dimensions & measures tables show as cards.
+  - **Report editor.** The editor has a single toolbar: back, undo, redo, add
+    a visual, the assistant, preview and Save. Rename, refresh, interactions,
+    settings and export are in a ⋯ menu. Picking a visual closes the palette.
+  - **AI studio.** The assistant and the report sit in two tabs, and
+    applying a card shows the report.
+  - **Let's Talk.** Let's Talk keeps a single bar, and Help is in the
+    account menu.
+  - **Importing files.** Start from the beginning opens a file picker.
+  - **Fit to the screen.** Pages fit the visible height of the screen, and
+    typing in a field no longer zooms the page on iOS. Buttons are larger to
+    tap, and the users table in Admin shows as cards.
+  - **Home screen.** The app can be added to the home screen.
+- **Charts show every category label when they fit.** A chart first drawn
+  narrow used to keep skipping labels even once it was wider.
 - **Detect relationships also joins columns of the same name**, after the
   keys, even when the name does not read as a key (store, region). Guards
   keep wrong joins out: no figure, label, status, flag or time name; no
