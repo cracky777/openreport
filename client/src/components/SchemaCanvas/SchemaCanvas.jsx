@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import api from '../../utils/api';
 import { routeJoin, bezierAt } from '../../utils/joinRouting';
 import { keyRank, sortColumns } from '../../utils/columnKeys';
+import ConnectorIcon from '../AppShell/ConnectorIcon';
 import ColumnTypePopover from './ColumnTypePopover';
 import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import { joinTypeMismatch } from '../../utils/joinTypes';
@@ -61,6 +62,13 @@ const _hs28 = { cursor: 'pointer' };
 
 const TABLE_WIDTH = 220;
 const HEADER_HEIGHT = 44;
+// The source's mark on a table card's corner: a white disc, so the
+// connector's logo reads over the dark header.
+const cornerMark = {
+  width: 26, height: 26, margin: 6, borderRadius: '50%', background: '#fff',
+  border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
+  display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box',
+};
 const TYPE_BAR_HEIGHT = 20;
 const SEARCH_HEIGHT = 26;
 const ROW_HEIGHT = 24;
@@ -93,6 +101,9 @@ export default function SchemaCanvas({
   // They are named `alias__table` in the model; the card shows the table under
   // its source's name, and counts its rows in that source.
   linkedTables = {},
+  // Every table's source: { [name]: { type, name } }, type 'file' or the
+  // engine. Its mark sits at the left of the card's header.
+  tableSources = {},
   isDateType,
   rlsTable, // the table currently flagged as the RLS table (if any)
   onOpenRLS, // (tableName) => void — opens the RLS dialog for that table
@@ -747,6 +758,8 @@ export default function SchemaCanvas({
             const tColors = TABLE_TYPE_COLORS[tType];
             const headerColor = tColors ? tColors.header : '#1e293b';
             const borderColor = tColors ? tColors.border : '#e2e8f0';
+            const source = tableSources[tableName];
+            const textX = source ? 24 : 10;
 
             return (
               <g key={tableName} transform={`translate(${pos.x}, ${pos.y})`}>
@@ -763,21 +776,32 @@ export default function SchemaCanvas({
                 {/* Clip path for text truncation */}
                 <defs>
                   <clipPath id={`clip-header-${tableName.replace(/[^a-zA-Z0-9]/g, '_')}`}>
-                    <rect x={8} y={0} width={TABLE_WIDTH - 36} height={HEADER_HEIGHT} />
+                    <rect x={textX - 2} y={0} width={TABLE_WIDTH - 28 - textX} height={HEADER_HEIGHT} />
                   </clipPath>
                 </defs>
                 {/* Schema — or linked source — name (small, above table name) */}
                 {(linkedTables[tableName] || tableName.includes('.')) && (
-                  <text x={10} y={15} fontSize={9} fill="#94a3b8" fontWeight={400} style={_hs12}>
+                  <text x={textX} y={15} fontSize={9} fill="#94a3b8" fontWeight={400} style={_hs12}>
                     {linkedTables[tableName]?.sourceName ?? tableName.split('.').slice(0, -1).join('.')}
                   </text>
                 )}
                 {/* Table name (truncated with clipPath) */}
                 <g clipPath={`url(#clip-header-${tableName.replace(/[^a-zA-Z0-9]/g, '_')})`}>
-                  <text x={10} y={linkedTables[tableName] || tableName.includes('.') ? 30 : 28} fontSize={12} fill="#fff" fontWeight={600} style={_hs13}>
+                  <text x={textX} y={linkedTables[tableName] || tableName.includes('.') ? 30 : 28} fontSize={12} fill="#fff" fontWeight={600} style={_hs13}>
                     {linkedTables[tableName]?.table ?? (tableName.includes('.') ? tableName.split('.').pop() : tableName)}
                   </text>
                 </g>
+                {/* Where the table comes from: its connector's logo (a file's
+                    for an imported file), pinned on the card's top-left
+                    corner, over its edge. */}
+                {source && (
+                  <foreignObject x={-16} y={-16} width={40} height={40} style={_hs11}
+                    onPointerDown={(e) => handleTableMouseDown(e, tableName)}>
+                    <div style={cornerMark} title={source.name}>
+                      <ConnectorIcon dbType={source.file ? 'file' : source.type} size={16} />
+                    </div>
+                  </foreignObject>
+                )}
                 {/* Row count + refresh — aligned with schema name */}
                 {(() => {
                   const tc = tableCounts[tableName];

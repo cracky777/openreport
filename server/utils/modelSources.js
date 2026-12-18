@@ -136,6 +136,10 @@ async function tablesOf(model) {
     const sql = new Set(parseSqlTables(source.sql_tables).map((t) => t.name.toLowerCase()));
     return (await createConnection(source).getTables()).map((table) => ({
       name: prefix + table, table, sourceId: source.id, sourceName: source.name,
+      // What the table's source is, for its mark in the editor: a file or a
+      // connection, and the engine it speaks (an imported file: DuckDB).
+      sourceType: source.db_type,
+      ...(isFileSource(source) ? { sourceFile: true } : {}),
       ...(sql.has(String(table).toLowerCase()) ? { sqlTable: true } : {}),
     }));
   };

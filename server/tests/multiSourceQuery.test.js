@@ -84,8 +84,8 @@ describe('A model reading several files', () => {
 
     const tables = await request(app).get(`/api/models/${m.id}/tables`).use(as(u));
     expect(tables.body.tables).toEqual([
-      { name: 'articles', table: 'articles', sourceId: articles, sourceName: 'articles' },
-      { name: 'ventes__ventes', table: 'ventes', sourceId: ventes, sourceName: 'ventes' },
+      { name: 'articles', table: 'articles', sourceId: articles, sourceName: 'articles', sourceType: 'duckdb', sourceFile: true },
+      { name: 'ventes__ventes', table: 'ventes', sourceId: ventes, sourceName: 'ventes', sourceType: 'duckdb', sourceFile: true },
     ]);
     const cols = await request(app).get(`/api/models/${m.id}/tables/ventes__ventes/columns`).use(as(u));
     expect(cols.body.columns.map((c) => c.column_name)).toEqual(['article', 'qte']);

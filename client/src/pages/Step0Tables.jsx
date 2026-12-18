@@ -1,4 +1,5 @@
 import { useIsCompact } from '../hooks/useMediaQuery';
+import ConnectorIcon from '../components/AppShell/ConnectorIcon';
 // Step 0 of the model wizard: pick which datasource tables to include.
 // Extracted verbatim from pages/ModelEditor.jsx (LOT 6.3). Purely
 // presentational — every value and handler comes in via props. `cardStyle`
@@ -55,7 +56,8 @@ const linkSelect = {
   fontSize: 13, padding: '2px 6px', borderRadius: 6, maxWidth: 200,
   border: '1px solid var(--border-default)', background: 'var(--bg-input)', color: 'var(--text-primary)',
 };
-const groupHeading = {
+const groupHeadingRow = {
+  display: 'flex', alignItems: 'center', gap: 6,
   fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase',
   letterSpacing: 0.4, padding: '10px 8px 4px',
 };
@@ -80,7 +82,7 @@ export default function Step0Tables({
   for (const name of filteredTables) {
     const sourceName = info.get(name)?.sourceName || '';
     let group = groups.find((g) => g.sourceName === sourceName);
-    if (!group) { group = { sourceName, tables: [] }; groups.push(group); }
+    if (!group) { group = { sourceName, source: info.get(name), tables: [] }; groups.push(group); }
     group.tables.push(name);
   }
   const grouped = groups.length > 1 || (sources?.linked.length ?? 0) > 0;
@@ -140,7 +142,12 @@ export default function Step0Tables({
             )}
             {groups.map((g) => (
               <div key={g.sourceName}>
-                {grouped && <div style={groupHeading}>{g.sourceName}</div>}
+                {grouped && (
+                  <div style={groupHeadingRow}>
+                    {g.source?.sourceType && <ConnectorIcon dbType={g.source.sourceFile ? 'file' : g.source.sourceType} size={14} />}
+                    <span>{g.sourceName}</span>
+                  </div>
+                )}
                 {g.tables.map((table) => (
                   <label key={table} style={tableCheckRow}>
                     <input
@@ -149,6 +156,13 @@ export default function Step0Tables({
                       onChange={() => toggleTable(table)}
                       style={_hs26}
                     />
+                    {/* Where the table comes from: its connector's logo, a
+                        file's for an imported file. */}
+                    {info.get(table)?.sourceType && (
+                      <span style={tableMark} title={info.get(table).sourceName}>
+                        <ConnectorIcon dbType={info.get(table).sourceFile ? 'file' : info.get(table).sourceType} size={16} />
+                      </span>
+                    )}
                     <span style={_hs27}>{info.get(table)?.table || table}</span>
                     {info.get(table)?.sqlTable && (
                       <span style={sqlBadge} title={`A SQL table: a query written in the connection ${info.get(table).sourceName}, not a table of the database`}>SQL</span>
@@ -174,6 +188,8 @@ export default function Step0Tables({
     </div>
   );
 }
+
+const tableMark = { display: 'inline-flex' };
 
 // A SQL table of the connection, beside the database's own tables.
 const sqlBadge = { marginLeft: 8, padding: '1px 6px', borderRadius: 4, fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: 'var(--accent-primary-text)', background: 'var(--accent-primary-soft)', border: '1px solid var(--accent-primary-border)' };

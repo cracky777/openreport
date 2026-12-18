@@ -470,6 +470,10 @@ export default function ModelEditor() {
   const linkedTables = useMemo(() => Object.fromEntries(
     tableInfo.filter((t) => t.sourceId !== model?.datasource_id).map((t) => [t.name, t]),
   ), [tableInfo, model?.datasource_id]);
+  // Every table's source type and name, for the mark on its card.
+  const tableSources = useMemo(() => Object.fromEntries(
+    tableInfo.filter((t) => t.sourceType).map((t) => [t.name, { type: t.sourceType, file: !!t.sourceFile, name: t.sourceName }]),
+  ), [tableInfo]);
 
   const linkSource = async (datasourceId, tickTables = []) => {
     try {
@@ -1246,7 +1250,7 @@ export default function ModelEditor() {
           dimensions={dimensions} setDimensions={setDimensions}
           measures={measures} setMeasures={setMeasures}
           addDimension={addDimension} addMeasure={addMeasure} flagMatches={flagMatches}
-          modelId={id} datasourceId={model?.datasource_id} linkedTables={linkedTables}
+          modelId={id} datasourceId={model?.datasource_id} linkedTables={linkedTables} tableSources={tableSources}
           isDateType={isDateType}
           columnTypes={columnTypes} setColumnType={setColumnType}
           validateColumnType={validateColumnType} validatingColumn={validatingColumn} validationResults={validationResults}

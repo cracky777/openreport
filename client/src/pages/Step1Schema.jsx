@@ -47,7 +47,7 @@ export default function Step1Schema({
   dimensions,
   measures,
   addDimension, addMeasure, flagMatches,
-  modelId, datasourceId, linkedTables,
+  modelId, datasourceId, linkedTables, tableSources,
   isNumeric, isDateType,
   columnTypes, setColumnType,
   validateColumnType, validatingColumn, validationResults,
@@ -83,6 +83,7 @@ export default function Step1Schema({
         modelId={modelId}
         datasourceId={datasourceId}
         linkedTables={linkedTables}
+        tableSources={tableSources}
         isNumeric={isNumeric}
         isDateType={isDateType}
         columnTypes={columnTypes}
