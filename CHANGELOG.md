@@ -4,6 +4,12 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.8.3 — 2026-12-18
+
+- **MySQL 8 models open their schema.** MySQL 8 names its column metadata in
+  capitals, so the Schema tab received columns without a name and the page
+  crashed. Column names are read whatever their case.
+
 ## 0.8.2 — 2026-12-18
 
 - **On a phone.** The whole app now works on a phone:
