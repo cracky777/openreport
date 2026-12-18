@@ -78,20 +78,21 @@ const shiftBtn = { ...rowIconBtn, marginRight: 2, fontSize: 11, fontWeight: 700,
 const PERIOD_TITLE = 'The same selection moved back in time: the report\'s date filters shift by a year, a quarter, a month or a day for this measure alone (Power BI\'s SAMEPERIODLASTYEAR).';
 const editBtn = { ...rowIconBtn, marginRight: 2 };
 const addCalcBtn = {
-  fontSize: 12, fontWeight: 600, padding: '4px 10px', border: '1px solid #8b5cf6',
-  borderRadius: 4, background: 'var(--bg-active)', color: 'var(--accent-primary)', cursor: 'pointer',
+  fontSize: 13, fontWeight: 600, padding: '5px 12px', border: '1px solid #ddd6fe',
+  borderRadius: 8, background: 'var(--accent-primary-soft)', color: 'var(--accent-primary)', cursor: 'pointer',
 };
 const calcInput = {
   width: '100%', padding: '6px 8px', border: '1px solid var(--border-default)', borderRadius: 4,
   fontSize: 13, outline: 'none', marginBottom: 8, boxSizing: 'border-box',
 };
 const calcCancelBtn = {
-  fontSize: 12, padding: '4px 10px', border: '1px solid var(--border-default)',
-  borderRadius: 4, background: 'var(--bg-panel)', color: 'var(--text-muted)', cursor: 'pointer',
+  fontSize: 13, padding: '5px 12px', border: '1px solid var(--border-default)',
+  borderRadius: 8, background: 'var(--bg-panel)', color: 'var(--text-muted)', cursor: 'pointer',
 };
 const calcSaveBtn = {
-  fontSize: 12, fontWeight: 600, padding: '4px 10px', border: 'none',
-  borderRadius: 4, background: 'var(--accent-primary)', color: '#fff', cursor: 'pointer',
+  fontSize: 13, fontWeight: 600, padding: '5px 12px', border: 'none',
+  borderRadius: 8, background: 'var(--accent-primary)', color: '#fff', cursor: 'pointer',
+  boxShadow: '0 1px 3px rgba(124,58,237,0.2)',
 };
 
 export default function Step2DimensionsMeasures({

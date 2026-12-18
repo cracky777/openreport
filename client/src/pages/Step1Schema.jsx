@@ -27,17 +27,19 @@ const _hs42 = {
   background: 'var(--bg-panel)', borderRadius: 6, padding: '6px 6px 6px 12px',
   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', fontSize: 12, color: 'var(--text-muted)',
 };
-// Adding a file is the one way to bring new data in from here: the button
-// stands out from the canvas tools beside it.
+// The buttons of the main page (components/PageHeader): adding a source is
+// the one way to bring new data in from here, filled as "+ New Report"; the
+// canvas tools beside it are tinted as Import.
 const addFileBtn = {
-  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px',
-  fontSize: 12, fontWeight: 600, borderRadius: 6, cursor: 'pointer',
+  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px',
+  fontSize: 13, fontWeight: 600, borderRadius: 8, cursor: 'pointer',
   border: '1px solid var(--accent-primary)', background: 'var(--accent-primary)', color: '#fff',
+  boxShadow: '0 1px 3px rgba(124,58,237,0.2)',
 };
 const detectBtn = {
-  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px',
-  fontSize: 12, fontWeight: 500, borderRadius: 6, cursor: 'pointer',
-  border: '1px solid var(--border-default)', background: 'var(--bg-subtle)', color: 'var(--text-primary)',
+  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px',
+  fontSize: 13, fontWeight: 500, borderRadius: 8, cursor: 'pointer',
+  border: '1px solid #ddd6fe', background: 'var(--accent-primary-soft)', color: 'var(--accent-primary)',
 };
 
 export default function Step1Schema({
@@ -108,30 +110,30 @@ export default function Step1Schema({
         ) : 'Drag column dots to create joins. Click D/M to mark dimensions/measures, or search a table\'s fields to mark them all at once.'}
         <button
           type="button"
-          className="btn-hover"
+          className="btn-hover btn-hover-accent"
           style={btn}
           onClick={onDetectRelationships}
           disabled={detecting}
           title="Join the tables through the foreign keys the database declares and key column names (customer_id, id_customer, FK_customer…), from fact to dimension tables, without loops"
         >
-          <TbWand size={14} /> {detecting ? 'Detecting…' : 'Detect relationships'}
+          <TbWand size={16} /> {detecting ? 'Detecting…' : 'Detect relationships'}
         </button>
         {onDetectWithAi && (
           <button
             type="button"
-            className="btn-hover"
+            className="btn-hover btn-hover-accent"
             style={btn}
             onClick={onDetectWithAi}
             disabled={detectingWithAi}
             title="Ask the AI which columns join the tables: it reads the table and column names and types, never a row. What it finds goes through the same checks — from fact to dimension tables, without loops"
           >
-            <TbSparkles size={14} /> {detectingWithAi ? 'Asking the AI…' : 'Detect relationships with AI'}
+            <TbSparkles size={16} /> {detectingWithAi ? 'Asking the AI…' : 'Detect relationships with AI'}
           </button>
         )}
         {onArrange && (
-          <button type="button" className="btn-hover" style={btn} onClick={onArrange}
+          <button type="button" className="btn-hover btn-hover-accent" style={btn} onClick={onArrange}
             title="Lay the tables out by their joins: the facts in the middle, their dimensions around them, the rest below">
-            <TbLayoutGrid size={14} /> Arrange tables
+            <TbLayoutGrid size={16} /> Arrange tables
           </button>
         )}
         {!compact && addFileMenu}

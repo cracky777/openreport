@@ -49,8 +49,8 @@ const sourceChip = {
 };
 const chipRemove = { border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-muted)', padding: 0, fontSize: 13, lineHeight: 1 };
 const importFileBtn = {
-  color: 'var(--accent-primary)', background: 'var(--accent-primary-soft)', border: '1px solid var(--accent-primary-border)',
-  cursor: 'pointer', fontSize: 13, fontWeight: 600, padding: '3px 10px', borderRadius: 6,
+  color: 'var(--accent-primary)', background: 'var(--accent-primary-soft)', border: '1px solid #ddd6fe',
+  cursor: 'pointer', fontSize: 13, fontWeight: 600, padding: '4px 12px', borderRadius: 8,
 };
 const linkSelect = {
   fontSize: 13, padding: '2px 6px', borderRadius: 6, maxWidth: 200,
@@ -63,7 +63,8 @@ const groupHeadingRow = {
 };
 const primaryBtn = {
   padding: '8px 16px', fontSize: 14, fontWeight: 600, border: 'none',
-  borderRadius: 6, background: 'var(--accent-primary)', color: '#fff', cursor: 'pointer',
+  borderRadius: 8, background: 'var(--accent-primary)', color: '#fff', cursor: 'pointer',
+  boxShadow: '0 1px 3px rgba(124,58,237,0.2)',
 };
 
 // `tableInfo`: where each table comes from ({ name, table, sourceName }) — a
