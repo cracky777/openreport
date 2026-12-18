@@ -11,25 +11,31 @@
 const created = [];
 const executed = [];
 
+const fakeConnection = () => ({
+  connect: (cb) => cb(null),
+  destroy: (cb) => cb && cb(),
+  execute: ({ sqlText, binds, complete }) => {
+    executed.push({ sqlText, binds });
+    complete(null, {}, []);
+    return { cancel: (cb) => cb && cb() };
+  },
+});
+
 jest.mock('snowflake-sdk', () => ({
   configure: () => {},
+  // Le test de connexion ouvre sa propre connexion ; le reste passe par le pool.
+  createConnection: (opts) => { created.push(opts); return fakeConnection(); },
   createPool: (opts) => {
     created.push(opts);
     return {
-      use: (fn) => fn({
-        execute: ({ sqlText, binds, complete }) => {
-          executed.push({ sqlText, binds });
-          complete(null, {}, []);
-          return { cancel: (cb) => cb && cb() };
-        },
-      }),
+      use: (fn) => Promise.resolve().then(() => fn(fakeConnection())),
       drain: () => Promise.resolve(),
       clear: () => Promise.resolve(),
     };
   },
 }), { virtual: true });
 
-const { createConnection } = require('../utils/dbConnector');
+const { createConnection, snowflakeAccount, snowflakeError } = require('../utils/dbConnector');
 
 const connect = (extra) => createConnection({
   db_type: 'snowflake', host: '', port: 0, db_name: 'ANALYTICS',
@@ -96,5 +102,44 @@ describe('délai maximum', () => {
     await connect().queryCancellable('SELECT 1').promise;
     expect(executed).toHaveLength(1);
     expect(executed[0].sqlText).toBe('SELECT 1');
+  });
+});
+
+describe('identifiant de compte', () => {
+  // On colle souvent l'URL entière de Snowsight : le SDK n'en veut que
+  // l'identifiant, et refuse le reste avec un message sibyllin.
+  test.each([
+    ['myorg-myaccount', 'myorg-myaccount'],
+    ['  myorg-myaccount  ', 'myorg-myaccount'],
+    ['https://myorg-myaccount.snowflakecomputing.com', 'myorg-myaccount'],
+    ['https://xy12345.eu-west-1.aws.snowflakecomputing.com/console/login#/', 'xy12345.eu-west-1.aws'],
+    ['xy12345.eu-west-1.aws.snowflakecomputing.com', 'xy12345.eu-west-1.aws'],
+  ])('%s → %s', (input, expected) => {
+    expect(snowflakeAccount(input)).toBe(expected);
+  });
+
+  test('l’URL collée atteint le SDK réduite à l’identifiant', async () => {
+    await connect({ account: 'https://myorg-myaccount.snowflakecomputing.com/' }).testConnection();
+    expect(created[0].account).toBe('myorg-myaccount');
+  });
+});
+
+describe('erreurs de connexion', () => {
+  // Un compte inconnu revient en « Request to Snowflake failed. » et HTTP 404 ;
+  // un compte qui ne répond pas fait patienter le SDK cinq minutes en silence.
+  test('un compte inconnu le dit', () => {
+    const err = snowflakeError({ name: 'RequestFailedError', message: 'Request to Snowflake failed.', response: { status: 404 } });
+    expect(err.message).toMatch(/does not know this account identifier/);
+  });
+
+  test('le délai du pool devient un message qui dit quoi vérifier', () => {
+    const err = snowflakeError(Object.assign(new Error('ResourceRequest timed out'), { name: 'TimeoutError' }));
+    expect(err.code).toBe('TIMEOUT');
+    expect(err.message).toMatch(/did not answer within 30s/);
+  });
+
+  test('une autre erreur reste celle du SDK', () => {
+    const original = new Error('Incorrect username or password was specified.');
+    expect(snowflakeError(original)).toBe(original);
   });
 });

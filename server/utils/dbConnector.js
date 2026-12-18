@@ -160,6 +160,43 @@ async function closeAllDuckDB(log = () => {}) {
   _combined.clear();
 }
 
+// How long a Snowflake login may take before OpenReport gives up. The SDK
+// itself retries an account that does not answer for five minutes, silently.
+const SNOWFLAKE_LOGIN_MS = 30000;
+
+// What people paste as the account: the whole URL from Snowsight, or the
+// host. The SDK wants the identifier alone (myorg-myaccount, or a locator
+// with its region: xy12345.eu-west-1.aws).
+function snowflakeAccount(value) {
+  return String(value || '').trim()
+    .replace(/^[a-z]+:\/\//i, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/\.snowflakecomputing\.com$/i, '');
+}
+
+// A Snowflake error in words that say what to check. The SDK answers an
+// unknown account with "Request to Snowflake failed." and an HTTP 404.
+function snowflakeError(err) {
+  const status = err?.response?.status;
+  const timedOut = err?.code === 'SNOWFLAKE_TIMEOUT' || err?.name === 'TimeoutError'
+    || /ResourceRequest timed out/i.test(err?.message || '');
+  let message = null;
+  if (timedOut) {
+    message = `Snowflake did not answer within ${SNOWFLAKE_LOGIN_MS / 1000}s. Check the account identifier `
+      + '(myorg-myaccount, or a locator with its region such as xy12345.eu-west-1.aws), that the server can reach '
+      + '*.snowflakecomputing.com, and that no multi-factor approval is waiting on your phone.';
+  } else if (status === 404 || status === 403) {
+    message = 'Snowflake does not know this account identifier. Use myorg-myaccount (Snowsight › Admin › Accounts), '
+      + 'or a locator with its region and cloud, such as xy12345.eu-west-1.aws.';
+  } else if (/^Request to Snowflake failed/i.test(err?.message || '') && status) {
+    message = `Snowflake refused the request (HTTP ${status}).`;
+  }
+  if (!message) return err instanceof Error ? err : new Error(String(err?.message || err));
+  const e = new Error(message);
+  e.code = timedOut ? 'TIMEOUT' : err?.code;
+  return e;
+}
+
 // Wrap a `{ promise, cancel }` pair with a timeout safety net so we always
 // abort the underlying query when the deadline passes — even if the
 // dialect's native timeout doesn't fire (DuckDB has none, BigQuery's
@@ -945,7 +982,7 @@ function buildConnector(datasource) {
     // la région et le cloud. L'entrepôt (warehouse) est le calcul, distinct de
     // la base — sans lui, toute requête est refusée faute de ressource assignée.
     const connOptions = {
-      account: extra.account || host,
+      account: snowflakeAccount(extra.account || host),
       username: db_user,
       password: db_password,
       database: db_name,
@@ -959,9 +996,14 @@ function buildConnector(datasource) {
     // absorbée par l'entrepôt, pas par le nombre de sessions ouvertes.
     let pool;
     const getPool = () => {
-      if (!pool) pool = snowflake.createPool(connOptions, { max: 10, min: 0 });
+      // acquireTimeoutMillis: an account that never answers would otherwise
+      // keep a query waiting for the SDK's five minutes of login retries.
+      if (!pool) pool = snowflake.createPool(connOptions, { max: 10, min: 0, acquireTimeoutMillis: SNOWFLAKE_LOGIN_MS });
       return pool;
     };
+    // The pool turns a failed login into a bare message, and its own deadline
+    // into "ResourceRequest timed out": say what happened instead.
+    const usePool = (fn) => getPool().use(fn).catch((err) => { throw snowflakeError(err); });
 
     // `execute` rend le statement, seul objet porteur du cancel. On le remonte
     // à l'appelant pour que queryCancellable puisse l'annuler côté serveur.
@@ -978,7 +1020,7 @@ function buildConnector(datasource) {
       const timeoutMs = Number(opts.timeoutMs) || 0;
       let stmt = null;
       let canceled = false;
-      const promise = getPool().use(async (conn) => {
+      const promise = usePool(async (conn) => {
         if (canceled) throw new Error('Query canceled');
         // Best-effort, comme le SET statement_timeout de PG : un rôle restreint
         // peut refuser l'ALTER SESSION, et le garde-fou JS reste la vraie limite.
@@ -1000,12 +1042,31 @@ function buildConnector(datasource) {
     // Snowflake plie les noms non cités en MAJUSCULES : sans alias cités en
     // minuscules, les lignes reviendraient en TABLE_NAME / DATA_TYPE et le
     // reste de l'application, qui lit `table_name`, ne verrait rien.
-    const run = (sqlText, binds) => getPool().use((conn) => exec(conn, sqlText, { binds }));
+    const run = (sqlText, binds) => usePool((conn) => exec(conn, sqlText, { binds }));
     return {
       query: run,
       queryCancellable,
       executeDDL: async (sqlText) => { await run(sqlText); },
-      testConnection: async () => { await run('SELECT 1'); return true; },
+      // Its own connection rather than the pool's: the login error keeps its
+      // HTTP status there, and the test gives up after SNOWFLAKE_LOGIN_MS.
+      testConnection: async () => {
+        const conn = snowflake.createConnection(connOptions);
+        let timer;
+        const deadline = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(snowflakeError({ code: 'SNOWFLAKE_TIMEOUT' })), SNOWFLAKE_LOGIN_MS);
+        });
+        try {
+          await Promise.race([
+            new Promise((resolve, reject) => conn.connect((err) => (err ? reject(snowflakeError(err)) : resolve()))),
+            deadline,
+          ]);
+          await Promise.race([exec(conn, 'SELECT 1'), deadline]);
+          return true;
+        } finally {
+          clearTimeout(timer);
+          try { conn.destroy(() => {}); } catch { /* never connected */ }
+        }
+      },
       getTables: async () => {
         const rows = await run(`
           SELECT table_schema AS "table_schema", table_name AS "table_name"
@@ -1154,4 +1215,4 @@ function invalidateDatasource(id) {
   } catch { /* already closed */ }
 }
 
-module.exports = { createConnection, createModelConnection, invalidateDatasource, closeAllDuckDB, closeDuckDBFile, isManagedDuckDBPath, DUCKDB_DIR };
+module.exports = { createConnection, createModelConnection, invalidateDatasource, closeAllDuckDB, closeDuckDBFile, isManagedDuckDBPath, DUCKDB_DIR, snowflakeAccount, snowflakeError };
