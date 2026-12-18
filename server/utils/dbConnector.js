@@ -427,8 +427,11 @@ function buildConnector(datasource) {
       testConnection: async () => { const conn = await getPool().getConnection(); conn.release(); return true; },
       getTables: async () => { const [rows] = await getPool().query('SHOW TABLES'); return rows.map((r) => Object.values(r)[0]); },
       getColumns: async (tableName) => {
+        // MySQL 8 names information_schema columns in capitals: alias them
+        // so every row carries column_name, data_type and is_nullable.
         const [rows] = await getPool().query(`
-          SELECT column_name, data_type, is_nullable FROM information_schema.columns
+          SELECT COLUMN_NAME AS column_name, DATA_TYPE AS data_type, IS_NULLABLE AS is_nullable
+          FROM information_schema.columns
           WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position
         `, [db_name, tableName]);
         return rows;
