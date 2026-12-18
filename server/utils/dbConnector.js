@@ -732,12 +732,15 @@ function buildConnector(datasource) {
     };
 
     // `binds` reste un objet nommé : Oracle attend :nom, pas ?.
-    const run = async (sqlText, binds = {}, onConnection) => {
+    // `autoCommit` : Oracle ne valide rien de lui-même, et une connexion rendue
+    // au pool annule ce qu'elle n'a pas validé — les écritures d'executeDDL
+    // disparaissaient ainsi sans erreur.
+    const run = async (sqlText, binds = {}, onConnection, { autoCommit = false } = {}) => {
       const pool = await getPool();
       const conn = await pool.getConnection();
       if (onConnection) onConnection(conn);
       try {
-        const res = await conn.execute(sqlText, binds);
+        const res = await conn.execute(sqlText, binds, { autoCommit });
         return res.rows || [];
       } finally {
         try { await conn.close(); } catch { /* déjà rendue au pool */ }
@@ -771,7 +774,7 @@ function buildConnector(datasource) {
     return {
       query: (sqlText) => run(sqlText),
       queryCancellable,
-      executeDDL: async (sqlText) => { await run(sqlText); },
+      executeDDL: async (sqlText) => { await run(sqlText, {}, null, { autoCommit: true }); },
       testConnection: async () => { await run('SELECT 1 FROM dual'); return true; },
       getTables: async () => {
         // ALL_TABLES plutôt que USER_TABLES : un compte de lecture voit souvent
@@ -786,14 +789,21 @@ function buildConnector(datasource) {
       },
       getColumns: async (tableName) => {
         const parts = String(tableName).split('.');
-        const owner = (parts.length > 1 ? parts[0] : defaultSchema).toUpperCase();
-        const table = (parts.length > 1 ? parts[1] : parts[0]).toUpperCase();
-        return run(`
+        // Le nom exact d'abord, tel que getTables le donne : une table créée
+        // entre guillemets garde ses minuscules, et la mettre en majuscules la
+        // rendait introuvable — aucune colonne. Puis en majuscules, comme
+        // Oracle plie un nom saisi sans guillemets.
+        const owner = parts.length > 1 ? parts[0] : defaultSchema;
+        const table = parts.length > 1 ? parts[1] : parts[0];
+        const columnsOf = (o, t) => run(`
           SELECT column_name AS "column_name", data_type AS "data_type", nullable AS "is_nullable"
           FROM all_tab_columns
           WHERE owner = :owner AND table_name = :tbl
           ORDER BY column_id
-        `, { owner, tbl: table });
+        `, { owner: o, tbl: t });
+        const exact = await columnsOf(owner, table);
+        if (exact.length || (owner === owner.toUpperCase() && table === table.toUpperCase())) return exact;
+        return columnsOf(owner.toUpperCase(), table.toUpperCase());
       },
       close: async () => {
         if (!poolPromise) return;

@@ -22,7 +22,7 @@ jest.mock('oracledb', () => ({
       getConnection: () => {
         const conn = {
           broke: false, closed: false, callTimeout: 0,
-          execute: (sqlText, binds) => { mockExecuted.push({ sqlText, binds }); return Promise.resolve({ rows: [] }); },
+          execute: (sqlText, binds, opts) => { mockExecuted.push({ sqlText, binds, opts }); return Promise.resolve({ rows: [] }); },
           break() { this.broke = true; return Promise.resolve(); },
           close() { this.closed = true; return Promise.resolve(); },
         };
@@ -70,19 +70,25 @@ describe('adresse du service', () => {
 });
 
 describe('introspection', () => {
-  test('les noms sont mis en majuscules avant d’interroger le catalogue', async () => {
+  // Le nom exact d'abord : une table creee entre guillemets garde sa casse
+  // dans le catalogue. Rien sous ce nom : en majuscules, comme Oracle plie un
+  // nom saisi sans guillemets.
+  test('le nom exact, puis en majuscules s’il ne donne rien', async () => {
     await connect().getColumns('ventes.commandes');
-    expect(mockExecuted[0].binds).toEqual({ owner: 'VENTES', tbl: 'COMMANDES' });
+    expect(mockExecuted[0].binds).toEqual({ owner: 'ventes', tbl: 'commandes' });
+    expect(mockExecuted[1].binds).toEqual({ owner: 'VENTES', tbl: 'COMMANDES' });
   });
 
   // Le schema par defaut est l'utilisateur de connexion, comme chez Oracle.
   test('une table nue est cherchee dans le schema de l’utilisateur', async () => {
     await connect().getColumns('commandes');
-    expect(mockExecuted[0].binds).toEqual({ owner: 'REPORTING', tbl: 'COMMANDES' });
+    expect(mockExecuted[0].binds).toEqual({ owner: 'REPORTING', tbl: 'commandes' });
+    expect(mockExecuted[1].binds).toEqual({ owner: 'REPORTING', tbl: 'COMMANDES' });
   });
 
   test('un schema configure remplace l’utilisateur', async () => {
-    await connect({}, { schema: 'dwh' }).getColumns('commandes');
+    await connect({}, { schema: 'dwh' }).getColumns('COMMANDES');
+    expect(mockExecuted).toHaveLength(1);
     expect(mockExecuted[0].binds).toEqual({ owner: 'DWH', tbl: 'COMMANDES' });
   });
 
@@ -101,6 +107,16 @@ describe('introspection', () => {
     expect(mockExecuted[0].sqlText).toContain(':owner');
     expect(mockExecuted[0].sqlText).not.toContain('BRIEN');
   });
+});
+
+// Oracle ne valide rien de lui-meme : une connexion rendue au pool annule ce
+// qu'elle n'a pas valide, et les ecritures disparaissaient sans erreur.
+test('executeDDL valide ce qu’il ecrit, une lecture non', async () => {
+  const c = connect();
+  await c.executeDDL('CREATE TABLE t (x NUMBER)');
+  await c.query('SELECT 1 FROM dual');
+  expect(mockExecuted[0].opts).toEqual({ autoCommit: true });
+  expect(mockExecuted[1].opts).toEqual({ autoCommit: false });
 });
 
 describe('annulation', () => {
