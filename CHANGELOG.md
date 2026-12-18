@@ -4,6 +4,17 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.8.5 — 2026-12-18
+
+- **Each table of a model shows where it comes from.** With several sources
+  in one model, each table carries its connector's logo (a file's for an
+  imported file): on the top-left corner of its card in the schema, and
+  before each table and source in the Tables step.
+- **The data model's buttons look like the rest of the app.** Detect
+  relationships, Arrange tables, Import a file and + Dimension / + Measure
+  are tinted as the main page's Import; Add a source, Next and Add are
+  filled as + New Report.
+
 ## 0.8.4 — 2026-12-18
 
 - **Connectors, checked against real databases.** PostgreSQL, MySQL, MariaDB,
