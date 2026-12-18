@@ -293,7 +293,7 @@ function buildConnector(datasource) {
       // self-signed / internal-CA cert.
       ssl: db_type === 'azure_postgres'
         ? { rejectUnauthorized: true }
-        : { rejectUnauthorized: !extra.allowSelfSignedCert },
+        : (extra.disableSsl && db_type === 'postgres' ? false : { rejectUnauthorized: !extra.allowSelfSignedCert }),
     };
     const pool = new Pool(pgConfig);
     // Prevent unhandled errors on idle clients (e.g. ECONNRESET) from crashing the Node process
@@ -316,6 +316,8 @@ function buildConnector(datasource) {
         client = await pool.connect();
         markClientReady();
         try {
+      // extra_config.disableSsl: a server without TLS (a local or internal
+      // PostgreSQL) refuses an encrypted connection outright. Never on Azure.
           if (canceled) throw new Error('Query canceled');
           // Native PG enforcement is best-effort: some hosted/restricted
           // PG accounts (Azure PG read-only roles, RDS Proxy with
@@ -407,7 +409,9 @@ function buildConnector(datasource) {
       waitForConnections: true, connectionLimit: 20,
       // Verify the server certificate by default; opt out per-datasource
       // (extra_config.allowSelfSignedCert) for self-signed / internal-CA certs.
-      ssl: { rejectUnauthorized: !extra.allowSelfSignedCert }, connectTimeout: 10_000,
+      // extra_config.disableSsl: for a server without TLS, as MariaDB ships.
+      ...(extra.disableSsl ? {} : { ssl: { rejectUnauthorized: !extra.allowSelfSignedCert } }),
+      connectTimeout: 10_000,
     };
     let pool;
     const getPool = () => {

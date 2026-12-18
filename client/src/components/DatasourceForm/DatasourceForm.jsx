@@ -49,6 +49,7 @@ const FAMILY_ORDER = ['file', 'postgres', 'mysql', 'oracle', 'sqlserver', 'cloud
 // BigQuery et DuckDB n'ont pas de socket TLS à nous : l'un passe par le SDK
 // Google, l'autre est un fichier local.
 const SELF_SIGNED_OPT_OUT = new Set(['postgres', 'azure_postgres', 'redshift', 'mysql', 'mssql', 'azure_sql']);
+const NO_SSL_OPTION = new Set(['postgres', 'mysql']);
 
 // Connecteurs écrits mais jamais exécutés contre le moteur qu'ils visent. Le
 // serveur fait foi (utils/connectorStatus) ; cette copie ne sert qu'à verrouiller
@@ -344,6 +345,16 @@ export default function DatasourceForm({ editingId = null, initialValues = null,
               onChange={(e) => updateForm('extraConfig', { ...form.extraConfig, allowSelfSignedCert: e.target.checked })} />
             Allow self-signed certificate (skip TLS verification)
           </label>
+          {/* A server without TLS refuses an encrypted connection: a local
+              PostgreSQL, a MariaDB as installed. Off by default. */}
+          {NO_SSL_OPTION.has(form.dbType) && (
+            <label style={_hs6}>
+              <input type="checkbox"
+                checked={!!form.extraConfig?.disableSsl}
+                onChange={(e) => updateForm('extraConfig', { ...form.extraConfig, disableSsl: e.target.checked })} />
+              Unencrypted connection (the server has no SSL) — only on a network you trust
+            </label>
+          )}
         </Field>
       )}
 
