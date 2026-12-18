@@ -4,6 +4,24 @@ All notable changes to OpenReport are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); each one is a git tag and a
 `ghcr.io/cracky777/openreport` image.
 
+## 0.8.4 — 2026-12-18
+
+- **Connectors, checked against real databases.** PostgreSQL, MySQL, MariaDB,
+  SQL Server, ClickHouse and Oracle were run end to end, over names with
+  capitals, spaces, quotes and accents:
+  - **No SSL.** A PostgreSQL or MySQL server without TLS (a local one,
+    MariaDB as installed) refused every connection. The SSL field has an
+    "Unencrypted connection" box; encrypted and verified stays the default.
+  - **Oracle.** A table named in lower or mixed case showed no columns, and
+    writes were rolled back without a word.
+  - **Editing a connection keeps its settings.** The Snowflake account and
+    warehouse, the Databricks HTTP path, the Oracle connect string, the SQL
+    Server instance and ClickHouse's TLS were erased by any edit.
+- **Snowflake and Databricks say why they cannot connect.** An account or
+  host that never answered kept the test spinning for minutes; it now gives
+  up after 30s with what to check. An unknown Snowflake account says so, and
+  a pasted URL is reduced to the account or hostname.
+
 ## 0.8.3 — 2026-12-18
 
 - **MySQL 8 models open their schema.** MySQL 8 names its column metadata in
