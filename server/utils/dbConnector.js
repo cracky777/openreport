@@ -197,6 +197,31 @@ function snowflakeError(err) {
   return e;
 }
 
+// How long opening a Databricks session may take. Its driver retries a host
+// that does not answer for minutes, silently. Opening a session does not wait
+// for the warehouse to start: a statement does, and has no such limit.
+const DATABRICKS_SESSION_MS = 30000;
+
+// What people paste as the server hostname: often the workspace URL. The
+// driver wants the host alone, and builds https://https//… from a URL.
+function databricksHost(value) {
+  return String(value || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/[/?#].*$/, '');
+}
+
+// The HTTP path from the warehouse's Connection details, with its leading
+// slash whether or not it was copied.
+function databricksPath(value) {
+  const p = String(value || '').trim();
+  return p && !p.startsWith('/') ? `/${p}` : p;
+}
+
+// A promise that rejects with `makeError()` once `ms` pass.
+function withDeadline(promise, ms, makeError) {
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(makeError()), ms); });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
 // Wrap a `{ promise, cancel }` pair with a timeout safety net so we always
 // abort the underlying query when the deadline passes — even if the
 // dialect's native timeout doesn't fire (DuckDB has none, BigQuery's
@@ -291,6 +316,8 @@ function buildConnector(datasource) {
       // Verify the server certificate by default; opt out per-datasource
       // (extra_config.allowSelfSignedCert) for on-prem servers with a
       // self-signed / internal-CA cert.
+      // extra_config.disableSsl: a server without TLS (a local or internal
+      // PostgreSQL) refuses an encrypted connection outright. Never on Azure.
       ssl: db_type === 'azure_postgres'
         ? { rejectUnauthorized: true }
         : (extra.disableSsl && db_type === 'postgres' ? false : { rejectUnauthorized: !extra.allowSelfSignedCert }),
@@ -316,8 +343,6 @@ function buildConnector(datasource) {
         client = await pool.connect();
         markClientReady();
         try {
-      // extra_config.disableSsl: a server without TLS (a local or internal
-      // PostgreSQL) refuses an encrypted connection outright. Never on Azure.
           if (canceled) throw new Error('Query canceled');
           // Native PG enforcement is best-effort: some hosted/restricted
           // PG accounts (Azure PG read-only roles, RDS Proxy with
@@ -820,15 +845,14 @@ function buildConnector(datasource) {
     // Le chemin HTTP désigne l'entrepôt SQL (ou le cluster) : deux entrepôts du
     // même workspace ne diffèrent que par lui. Sans, la connexion s'ouvre sur
     // rien. Le jeton d'accès personnel tient lieu de mot de passe.
-    const httpPath = String(extra.httpPath || '').trim();
-    const connectOptions = { host, path: httpPath, token: db_password || '' };
+    const connectOptions = { host: databricksHost(host), path: databricksPath(extra.httpPath), token: db_password || '' };
 
     // Une session par requête serait payée d'un aller-retour à chaque visuel ;
     // une session partagée, ouverte à la demande et reconstruite si elle tombe.
     let sessionPromise = null;
     const getSession = () => {
       if (!sessionPromise) {
-        sessionPromise = (async () => {
+        sessionPromise = withDeadline((async () => {
           const client = new DBSQLClient();
           await client.connect(connectOptions);
           const session = await client.openSession({
@@ -839,7 +863,10 @@ function buildConnector(datasource) {
             ...(extra.schema ? { initialSchema: extra.schema } : {}),
           });
           return { client, session };
-        })().catch((err) => { sessionPromise = null; throw err; });
+        })(), DATABRICKS_SESSION_MS, () => new Error(
+          `Databricks did not answer within ${DATABRICKS_SESSION_MS / 1000}s. Check the server hostname `
+          + '(adb-1234567890123456.7.azuredatabricks.net, without https://) and that the server can reach it.',
+        )).catch((err) => { sessionPromise = null; throw err; });
       }
       return sessionPromise;
     };
@@ -1229,4 +1256,4 @@ function invalidateDatasource(id) {
   } catch { /* already closed */ }
 }
 
-module.exports = { createConnection, createModelConnection, invalidateDatasource, closeAllDuckDB, closeDuckDBFile, isManagedDuckDBPath, DUCKDB_DIR, snowflakeAccount, snowflakeError };
+module.exports = { createConnection, createModelConnection, invalidateDatasource, closeAllDuckDB, closeDuckDBFile, isManagedDuckDBPath, DUCKDB_DIR, snowflakeAccount, snowflakeError, databricksHost, databricksPath };

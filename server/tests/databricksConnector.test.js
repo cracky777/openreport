@@ -31,7 +31,7 @@ jest.mock('@databricks/sql', () => ({
   },
 }), { virtual: true });
 
-const { createConnection } = require('../utils/dbConnector');
+const { createConnection, databricksHost, databricksPath } = require('../utils/dbConnector');
 
 const connect = (extra = {}) => createConnection({
   db_type: 'databricks', host: 'dbc-123.cloud.databricks.com', db_name: '',
@@ -61,6 +61,24 @@ describe('ce qui désigne l’entrepôt', () => {
     mockSessions.length = 0;
     await connect({ catalog: 'main', schema: 'sales' }).testConnection();
     expect(mockSessions[0]).toEqual({ initialCatalog: 'main', initialSchema: 'sales' });
+  });
+});
+
+// On colle souvent l'URL du workspace : le driver n'en veut que l'hôte, et en
+// tirait https://https//… — une erreur qui n'aide personne.
+describe('ce qui est collé', () => {
+  test.each([
+    ['dbc-123.cloud.databricks.com', 'dbc-123.cloud.databricks.com'],
+    ['https://adb-1.7.azuredatabricks.net/', 'adb-1.7.azuredatabricks.net'],
+    [' https://dbc-123.cloud.databricks.com/?o=42#sql ', 'dbc-123.cloud.databricks.com'],
+  ])('l’hôte %p devient %p', (input, expected) => {
+    expect(databricksHost(input)).toBe(expected);
+  });
+
+  test('le chemin HTTP garde ou retrouve sa barre initiale', () => {
+    expect(databricksPath('/sql/1.0/warehouses/abc')).toBe('/sql/1.0/warehouses/abc');
+    expect(databricksPath('sql/1.0/warehouses/abc ')).toBe('/sql/1.0/warehouses/abc');
+    expect(databricksPath('')).toBe('');
   });
 });
 
